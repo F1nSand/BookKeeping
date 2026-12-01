@@ -1,0 +1,40 @@
+{
+  "pages": [
+    "pages/today/index",
+    "pages/statistics/index",
+    "pages/profile/index"
+  ],
+  "lazyCodeLoading": "requiredComponents",
+  "window": {
+    "navigationBarTitleText": "快速记账助手",
+    "backgroundColor": "#eef2fb",
+    "navigationBarBackgroundColor": "#f4f6fc",
+    "navigationBarTextStyle": "black"
+  },
+  "tabBar": {
+    "color": "#49556c",
+    "selectedColor": "#264586",
+    "backgroundColor": "#f4f6fc",
+    "borderStyle": "white",
+    "list": [
+      {
+        "pagePath": "pages/today/index",
+        "text": "今日",
+        "iconPath": "assets/navigation/today.png",
+        "selectedIconPath": "assets/navigation/today-active.png"
+      },
+      {
+        "pagePath": "pages/statistics/index",
+        "text": "统计",
+        "iconPath": "assets/navigation/statistics.png",
+        "selectedIconPath": "assets/navigation/statistics-active.png"
+      },
+      {
+        "pagePath": "pages/profile/index",
+        "text": "我的",
+        "iconPath": "assets/navigation/profile.png",
+        "selectedIconPath": "assets/navigation/profile-active.png"
+      }
+    ]
+  }
+}

@@ -1,0 +1,62 @@
+<view class="manage-header">
+  <text>{{mode === 'categories' ? '分类管理' : '标签管理'}}</text>
+  <button size="mini" class="md-button" bindtap="closeCatalog" disabled="{{saving}}">返回</button>
+</view>
+
+<view class="tools">
+  <input wx:if="{{mode === 'tags'}}" value="{{keyword}}" maxlength="120" bindinput="searchTags" disabled="{{saving}}"
+    placeholder="搜索标签" aria-label="搜索标签" />
+  <button size="mini" class="md-button md-primary" bindtap="newItem" disabled="{{saving}}">
+    {{mode === 'categories' ? '新建分类' : '新建标签'}}
+  </button>
+</view>
+
+<view wx:if="{{editor}}" class="manage-form">
+  <view class="form-title">{{editor.id ? '编辑' : '新建'}}{{mode === 'categories' ? '分类' : '标签'}}</view>
+  <view class="form-field">
+    <text>名称</text>
+    <input value="{{editor.name}}" maxlength="{{mode === 'categories' ? 10 : 12}}"
+      placeholder="输入名称" aria-label="名称" bindinput="changeName" disabled="{{saving}}" />
+  </view>
+  <view wx:if="{{mode === 'categories'}}" class="form-field">
+    <text>排序值</text>
+    <input value="{{editor.sort}}" maxlength="11" placeholder="越小越靠前"
+      aria-label="排序值，越小越靠前" bindinput="changeSort" disabled="{{saving}}" />
+  </view>
+  <text wx:if="{{formError}}" class="md-field-error">{{formError}}</text>
+  <view class="form-actions">
+    <button size="mini" class="md-button" bindtap="cancelEditor" disabled="{{saving}}">取消</button>
+    <button size="mini" class="md-button md-primary" bindtap="saveItem" loading="{{saving}}" disabled="{{saving}}">保存</button>
+  </view>
+</view>
+
+<view wx:if="{{removing}}" class="manage-form">
+  <view class="form-title">删除{{mode === 'categories' ? '分类' : '标签'}}「{{removing.name}}」</view>
+  <view class="remove-description">{{mode === 'categories'
+    ? '默认保留原分类，也可以把关联账单改归「其他」。'
+    : '默认保留历史账单上的标签，也可以移除关联。'}}</view>
+  <text wx:if="{{formError}}" class="md-field-error">{{formError}}</text>
+  <view class="form-actions">
+    <button size="mini" class="md-button" bindtap="cancelEditor" disabled="{{saving}}">取消</button>
+    <button size="mini" class="md-button md-danger" data-change="{{true}}" bindtap="removeItem" disabled="{{saving}}">
+      {{mode === 'categories' ? '删除并改归其他' : '删除并移除关联'}}
+    </button>
+    <button size="mini" class="md-button md-danger" data-change="{{false}}" bindtap="removeItem" disabled="{{saving}}">删除并保留历史</button>
+  </view>
+</view>
+
+<text wx:if="{{notice}}" class="feedback" role="status">{{notice}}</text>
+<view wx:if="{{loading}}" class="feedback">正在加载…</view>
+<view wx:elif="{{error}}" class="md-notice feedback"><text class="md-notice-copy">{{error}}</text><button size="mini" class="md-button" bindtap="retryCatalog">重试</button></view>
+<view wx:elif="{{!items.length}}" class="feedback">{{keyword ? '没有找到匹配的标签' : '暂无记录'}}</view>
+<view wx:else>
+  <view wx:for="{{items}}" wx:key="id" class="manage-row">
+    <view class="row-name">{{mode === 'tags' ? '#' : ''}}{{item.name}}</view>
+    <text wx:if="{{item.is_system}}" class="meta">系统分类</text>
+    <block wx:else>
+      <text wx:if="{{mode === 'categories'}}" class="meta">排序 {{item.sort_order}}</text>
+      <button size="mini" class="md-button" data-id="{{item.id}}" bindtap="editItem" disabled="{{saving}}">编辑</button>
+      <button size="mini" class="md-button md-danger" data-id="{{item.id}}" bindtap="prepareRemove" disabled="{{saving}}">删除</button>
+    </block>
+  </view>
+</view>

@@ -1,0 +1,29 @@
+page { background: var(--md-page); color: var(--md-ink); }
+.profile { padding: 28rpx 32rpx 48rpx; }
+.profile button { margin: 0; }
+.profile button::after { border: 0; }
+.profile-title { font-size: 34rpx; font-weight: 650; margin-bottom: 16rpx; }
+.profile .entry-link {
+  display: flex; justify-content: space-between; width: 100%; margin-bottom: 12rpx;
+  padding: 0 22rpx; background: var(--md-surface); color: var(--md-ink); text-align: left; line-height: 96rpx;
+  font-size: 29rpx; border-radius: 22rpx;
+}
+.profile .health { margin-top: 16rpx; text-align: left; }
+.manage-header, .tools, .manage-row, .form-field, .form-actions {
+  display: flex; gap: 12rpx; align-items: center;
+}
+.manage-header { justify-content: space-between; margin-bottom: 20rpx; font-size: 34rpx; font-weight: 650; }
+.tools { justify-content: flex-end; margin-bottom: 12rpx; }
+.tools input, .form-field input {
+  box-sizing: border-box; flex: 1; min-width: 0; height: 65rpx;
+  padding: 0 16rpx; border-radius: 10rpx; background: var(--md-container); font-size: 27rpx;
+}
+.manage-form { margin: 16rpx 0; padding: 18rpx; background: var(--md-surface); border: 1rpx solid var(--md-line); border-radius: var(--md-radius-surface); }
+.form-title { font-weight: 650; font-size: 27rpx; margin-bottom: 14rpx; }
+.form-field { margin-bottom: 14rpx; font-size: 25rpx; }
+.form-field text { width: 90rpx; color: var(--md-muted); }
+.form-actions { flex-wrap: wrap; justify-content: flex-end; margin-top: 14rpx; }
+.manage-row { padding: 14rpx 0; border-bottom: 1rpx solid var(--md-line); min-height: 63rpx; }
+.row-name { flex: 1; font-size: 28rpx; min-width: 0; overflow-wrap: anywhere; }
+.meta, .feedback, .remove-description { color: var(--md-muted); font-size: 24rpx; }
+.feedback { display: block; margin: 16rpx 0; }

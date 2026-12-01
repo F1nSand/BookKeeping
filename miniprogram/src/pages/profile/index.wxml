@@ -1,0 +1,13 @@
+<view class="profile md-screen">
+  <view wx:if="{{mode}}" class="md-panel"><include src="./catalog.wxml" /></view>
+  <block wx:else>
+    <view class="profile-title">账本设置</view>
+    <button class="entry-link" hover-class="md-press" bindtap="openHistory"><text>历史账单</text><text>›</text></button>
+    <button class="entry-link" hover-class="md-press" data-mode="categories" bindtap="openCatalog"><text>分类管理</text><text>›</text></button>
+    <button class="entry-link" hover-class="md-press" data-mode="tags" bindtap="openCatalog"><text>标签管理</text><text>›</text></button>
+    <button size="mini" class="md-button health" bindtap="checkConnection" loading="{{checking}}" disabled="{{checking}}">
+      检查服务连接
+    </button>
+    <view wx:if="{{status}}" class="md-notice feedback">{{status}}</view>
+  </block>
+</view>

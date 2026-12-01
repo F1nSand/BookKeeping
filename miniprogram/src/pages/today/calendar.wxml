@@ -1,0 +1,35 @@
+<view class="history">
+  <view class="calendar-heading">
+    <text>历史账单</text>
+    <button size="mini" class="md-button month-nav" bindtap="closeCalendar">返回账单</button>
+  </view>
+  <view class="month-heading">
+    <button class="md-button month-nav" size="mini" aria-label="上个月" data-direction="-1" bindtap="changeMonth" disabled="{{!calendar.today}}">‹</button>
+    <picker mode="date" fields="month" value="{{calendar.month + '-01'}}" end="{{calendar.today}}" disabled="{{!calendar.today}}" bindchange="pickMonth">
+      <view class="month-title">{{calendar.month || '选择月份'}} <text class="month-picker">选择月份</text></view>
+    </picker>
+    <button class="md-button month-nav" size="mini" aria-label="下个月" data-direction="1" bindtap="changeMonth" disabled="{{!calendar.today || calendar.month === calendar.currentMonth}}">›</button>
+  </view>
+  <view wx:if="{{calendar.total}}" class="month-total">
+    <text>本月支出</text><text class="summary-amount">¥{{calendar.total}}</text><text>{{calendar.count}} 笔</text>
+  </view>
+  <view wx:elif="{{calendar.loading}}" class="md-notice message">正在读取月度支出…</view>
+  <view wx:elif="{{calendar.error}}" class="md-notice message">
+    <text class="md-notice-copy">{{calendar.error}}</text><button size="mini" class="md-button month-nav" bindtap="retryCalendar">重试</button>
+  </view>
+  <view class="calendar-grid" wx:if="{{calendar.days.length}}" bindtouchstart="calendarTouchStart"
+    bindtouchend="calendarTouchEnd" bindtouchcancel="cancelCalendarTouch">
+    <text wx:for="{{calendar.weekdays}}" wx:key="*this" class="weekday">{{item}}</text>
+    <block wx:for="{{calendar.days}}" wx:key="id">
+      <view wx:if="{{!item.day}}" />
+      <button wx:else size="mini" class="calendar-day {{item.id === calendar.today ? 'current-day' : ''}}"
+        disabled="{{item.future}}" data-date="{{item.id}}" bindtap="openDay"
+        aria-label="{{item.id + (item.count ? '，' + item.count + '笔支出' : '，无支出')}}">
+        <text>{{item.day}}</text><view wx:if="{{item.count}}" class="expense-dot" />
+      </button>
+    </block>
+  </view>
+  <view wx:if="{{calendar.days.length}}" class="calendar-help">
+    <view class="expense-dot" /><text>当日有支出 · 选择日期查看或补记</text>
+  </view>
+</view>

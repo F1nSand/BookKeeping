@@ -1,0 +1,94 @@
+<view class="stats md-screen">
+  <view wx:if="{{detail}}" class="detail md-panel">
+    <view class="section-heading"><text>{{detail.title}}</text><button size="mini" class="md-button" bindtap="closeDetail">返回统计</button></view>
+    <view wx:if="{{detailPage}}" class="detail-summary">¥{{detailTotal}} <text>{{detailCount}} 笔</text></view>
+    <view wx:for="{{detailItems}}" wx:key="id" class="stat-row">
+      <view class="row-main"><text>{{item.category}}</text><text class="row-note">{{item.time}} {{item.note}}</text></view>
+      <text class="amount">¥{{item.amount}}</text>
+    </view>
+    <view wx:if="{{detailLoading}}" class="hint">正在加载明细…</view>
+    <view wx:elif="{{detailError}}" class="md-notice"><text class="md-notice-copy">{{detailError}}</text><button size="mini" class="md-button" bindtap="loadDetail">重试</button></view>
+    <view wx:elif="{{!detailCount}}" class="hint">该范围内没有符合条件的账单。</view>
+    <button wx:elif="{{detailItems.length < detailCount}}" class="md-button more" bindtap="loadDetail">加载更多</button>
+  </view>
+
+  <block wx:else>
+    <view class="segments {{mode === 'month' ? 'month' : ''}}">
+      <view class="segment-indicator" />
+      <button class="{{mode === 'week' ? 'active' : ''}}" aria-pressed="{{mode === 'week'}}" data-mode="week" bindtap="setMode">周统计</button>
+      <button class="{{mode === 'month' ? 'active' : ''}}" aria-pressed="{{mode === 'month'}}" data-mode="month" bindtap="setMode">月统计</button>
+    </view>
+    <view class="period">
+      <button size="mini" class="md-button arrow" aria-label="上一周期" data-step="-1" bindtap="movePeriod" disabled="{{!start}}">‹</button>
+      <picker mode="date" value="{{anchor}}" end="{{today}}" disabled="{{!today}}" bindchange="pickPeriod">
+        <view class="period-label">{{start ? start + ' 至 ' + end : '选择统计日期'}}<text>选择日期</text></view>
+      </picker>
+      <button size="mini" class="md-button arrow" aria-label="下一周期" data-step="1" bindtap="movePeriod" disabled="{{!start || currentPeriod}}">›</button>
+    </view>
+
+    <view class="filters">
+      <button size="mini" class="quiet {{filterOpen === 'categories' || filters.categories.length ? 'filter-active' : ''}}"
+        data-key="categories" bindtap="toggleFilterPanel">分类{{filters.categories.length ? ' · ' + filters.categories.length : ''}}</button>
+      <button size="mini" class="quiet {{filterOpen === 'include' || filters.include.length ? 'filter-active' : ''}}"
+        data-key="include" bindtap="toggleFilterPanel">包含标签{{filters.include.length ? ' · ' + filters.include.length : ''}}</button>
+      <button size="mini" class="quiet exclude {{filterOpen === 'exclude' || filters.exclude.length ? 'filter-active' : ''}}"
+        data-key="exclude" bindtap="toggleFilterPanel">排除标签{{filters.exclude.length ? ' · ' + filters.exclude.length : ''}}</button>
+      <button wx:if="{{filters.categories.length || filters.include.length || filters.exclude.length}}"
+        size="mini" class="quiet reset" bindtap="clearFilters">清空</button>
+    </view>
+    <view wx:if="{{filterOpen}}" class="filter-panel md-panel">
+      <text wx:if="{{!filterOptions.length}}" class="hint">暂无可选项。</text>
+      <button wx:for="{{filterOptions}}" wx:key="id" size="mini" class="quiet {{item.selected ? 'filter-active' : ''}}"
+        aria-pressed="{{item.selected}}" data-id="{{item.id}}" bindtap="toggleFilter">{{filterOpen === 'categories' ? '' : '#'}}{{item.name}}</button>
+    </view>
+
+    <view wx:if="{{overview}}" class="summary md-panel">
+      <text class="summary-label">排除后可控支出</text>
+      <view class="summary-net">¥{{overview.net}}</view>
+      <view class="summary-stats">
+        <view><text>原始支出</text><text>¥{{overview.raw}}</text></view>
+        <view><text>已排除</text><text>¥{{overview.excluded}}</text></view>
+        <view><text>日均支出</text><text>¥{{overview.average}}</text></view>
+        <view><text>笔数</text><text>{{overview.count}}</text></view>
+      </view>
+    </view>
+    <view wx:elif="{{error}}" class="md-notice overview-error"><text class="md-notice-copy">{{error}}</text><button size="mini" class="md-button" bindtap="retry">重试</button></view>
+    <view wx:elif="{{loading}}" class="hint">正在加载统计…</view>
+
+    <block wx:if="{{overview}}">
+      <view class="stat-section">
+        <view class="section-heading">每日支出</view>
+        <view class="chart">
+          <button wx:for="{{overview.days}}" wx:key="date" class="chart-day"
+            aria-label="{{item.date + '，' + item.amount + '元'}}" data-kind="day" data-key="{{item.date}}"
+            data-title="{{item.date + ' 支出'}}" bindtap="openDetail">
+            <view class="bar-track"><view class="bar {{item.count ? '' : 'empty-bar'}}" style="height: {{item.height}}%;" /></view>
+            <text class="axis">{{item.label}}</text>
+          </button>
+        </view>
+      </view>
+      <view class="stat-section">
+        <view class="section-heading">分类占比</view>
+        <view wx:if="{{!overview.categories.length}}" class="hint">暂无符合条件的分类支出。</view>
+        <view wx:else class="category-chart">
+          <view class="ring" style="background-image: {{overview.ring}};"><view class="ring-hole" /></view>
+          <view class="category-list">
+            <button wx:for="{{overview.categories}}" wx:key="category_id" class="stat-row linked"
+              data-kind="category" data-key="{{item.category_id}}" data-title="{{item.category_name + ' 明细'}}" bindtap="openDetail">
+              <view class="row-main"><text class="swatch" style="background-color: {{item.color}};" />{{item.category_name}}</view>
+              <text class="row-note">{{item.percent}}%</text><text class="amount">¥{{item.amount}}</text>
+            </button>
+          </view>
+        </view>
+      </view>
+      <view class="stat-section">
+        <view class="section-heading">标签排行</view>
+        <view wx:if="{{!overview.tags.length}}" class="hint">暂无符合条件的标签支出。</view>
+        <button wx:for="{{overview.tags}}" wx:key="tag_id" class="stat-row linked"
+          data-kind="tag" data-key="{{item.tag_id}}" data-title="{{'#' + item.tag_name + ' 明细'}}" bindtap="openDetail">
+          <view class="row-main">#{{item.tag_name}}</view><text class="row-note">{{item.count}} 笔</text><text class="amount">¥{{item.amount}}</text>
+        </button>
+      </view>
+    </block>
+  </block>
+</view>
