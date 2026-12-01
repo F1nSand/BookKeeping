@@ -4,9 +4,9 @@
 | :--- | :--- |
 | **对应 PRD** | `快速记账助手-产品需求文档.md`（v1.1 定稿） |
 | **文档版本** | v1.0 |
-| **配套 SQL** | `schema.sql`（PostgreSQL 16+ 可直接执行） |
+| **数据库迁移** | [Alembic 部署与升级](backend-deployment.md)，旧 V1 SQL 保留用于基线核对 |
 | **适用阶段** | V1.0 微信小程序与云端后端研发（预留 V2.0 云端 MCP 与 V3.0 AI Agent 扩展位） |
-| **更新日期** | 2026-11-30 |
+| **更新日期** | 2026-12-01 |
 
 ---
 
@@ -37,47 +37,41 @@ flowchart LR
     end
 ```
 
-### 1.3 推荐后端目录结构（前瞻性分层）
-
-通过将业务逻辑沉淀在 `services/` 层，V1.0 的 REST 路由与 V2.0 的 MCP Tools 共享完全一致的鉴权后业务代码与校验规则：
+### 1.3 后端目录结构
 
 ```text
-quick-bookkeeping-api/
+backend/
 ├── app/
-│   ├── main.py                  # FastAPI 入口，挂载 /api/v1 路由（V2 挂载 /mcp）
-│   ├── core/
-│   │   ├── config.py            # 环境变量配置（WX_APPID, WX_SECRET, JWT_SECRET, DB_URL）
-│   │   ├── security.py          # JWT 签发/验签、PAT SHA-256 校验
-│   │   └── exceptions.py        # 全局异常与统一错误码处理
-│   ├── db/
-│   │   ├── session.py           # AsyncSession 管理
-│   │   └── models.py            # SQLAlchemy 2.0 ORM 模型
-│   ├── schemas/                 # Pydantic 请求/响应 DTO
-│   ├── services/                # 核心领域服务（REST 与 MCP 共用）
-│   │   ├── auth_service.py      # 微信登录 + 新用户初始化默认标签
-│   │   ├── category_service.py  # 系统+自定义分类管理
-│   │   ├── tag_service.py       # 标签 CRUD、频次更新、智能排序
-│   │   ├── expense_service.py   # 幂等记账、离线批量同步、编辑、软删除与撤销
-│   │   └── stats_service.py     # 统一四维筛选引擎 + 标签排除去重统计
-│   ├── api/v1/                  # V1.0 REST 路由层
-│   └── mcp/                     # V2.0 预留：MCP Server 与 7 个 Tools 适配器
-├── migrations/                  # Alembic 数据库迁移脚本
-├── docker-compose.yml
-└── Dockerfile
+│   ├── main.py          # 应用装配、HTTP 客户端和连接池生命周期
+│   ├── api/             # V1 路由、认证与账本依赖、共享查询参数
+│   ├── core/            # 配置、JWT、Principal、请求上下文及错误
+│   ├── db/              # 会话管理、UoW、Core 表和筛选表达式
+│   ├── repositories/   # 账本授权、数据访问和聚合
+│   ├── schemas/        # 请求与响应模型
+│   └── services/       # 用例、幂等、编辑版本检测与统计口径
+├── alembic/            # V1 基线与账本迁移
+├── tests/              # 协议、单元和 PostgreSQL 集成测试
+├── pyproject.toml
+└── compose.cloud.yaml
 ```
+
+`Principal` 记录操作者、来源和 scopes。授权后的 `LedgerContext` 决定数据归属和角色。V1 的账单、目录、日历和统计默认使用个人账本。未来 PAT 和 MCP 入口可以在鉴权后复用相同用例。共享公开接口及小程序入口列在 [账本重构计划](plans/2026-12-01-backend-ledger-refactor.md)。
 
 ---
 
 ## 二、数据库设计与核心查询规范
 
-> 完整可执行建表 DDL 与初始化种子数据已单独输出至：**[schema.sql](file:///C:/Users/Admin1/Desktop/schema.sql)**
+> 新库使用 Alembic 创建。[schema.sql](schema.sql) 和 [PATCH 去重表补丁](expense_patch_requests.sql) 是旧 V1 基线参照。
 
 ### 2.1 表清单与启用阶段
+
+账单、标签和自定义分类通过 `ledger_id` 归属，账单的 `created_by_user_id` 记录创建者。新增请求和 PATCH 请求按账本去重。共享写入先锁有效成员再判断重放，新编辑使用版本检查。
 
 | 表名 | 职责说明 | 启用阶段 | 核心设计亮点 |
 | :--- | :--- | :---: | :--- |
 | `users` | 微信用户与时区配置 | V1.0 | `wx_openid` 唯一约束，支持静默注册 |
-| `categories` | 系统默认 9 大类 + 用户自定义分类 | V1.0 | `is_system` + `user_id` 约束检查；部分唯一索引支持删后重建同名分类 |
+| `ledgers` / `ledger_members` | 个人和共享账本、成员和角色 | 账本底座 | 个人账本按所有者唯一，成员退出后保留历史记录 |
+| `categories` | 全局系统分类和账本自定义分类 | V1.0 | 自定义分类按账本同名唯一，历史关联保留 |
 | `system_tag_templates` | 新用户初始标签模板（17 个常用标签） | V1.0 | 首次登录自动复制到 `tags`，开箱即用 |
 | `tags` | 用户细分标签 | V1.0 | 维护 `usage_count` 与 `last_used_at`，软删除不破坏历史关联 |
 | `expenses` | 支出账单主表 | V1.0 | `amount_cents` 整型分存储；`client_request_id` 唯一索引防重；`source` 区分来源 |
@@ -91,7 +85,7 @@ quick-bookkeeping-api/
 
 ```sql
 -- 参数示例：
--- :user_id = 1
+-- :ledger_id = 1
 -- :start_date = '2026-11-01', :end_date = '2026-11-30'
 -- :category_ids = NULL (或 ARRAY[1, 2])
 -- :include_tag_ids = NULL (或 ARRAY[5])
@@ -113,7 +107,7 @@ WITH base_expenses AS (
               AND et_ex.tag_id = ANY(:exclude_tag_ids)
         ) AS is_excluded
     FROM expenses e
-    WHERE e.user_id = :user_id
+    WHERE e.ledger_id = :ledger_id
       AND e.deleted_at IS NULL
       AND e.expense_date BETWEEN :start_date AND :end_date
       AND (:category_ids IS NULL OR e.category_id = ANY(:category_ids))
@@ -544,7 +538,7 @@ FROM base_expenses;
 
 ## 五、研发推进建议（V1.0 落地顺序）
 
-1. **Step 1（后端基座）**：使用 [schema.sql](file:///C:/Users/Admin1/Desktop/schema.sql) 初始化 PostgreSQL，搭建 FastAPI 工程并完成登录、分类、标签、账单、日历与统计接口（含单测覆盖多标签排除去重逻辑）。
+1. **Step 1（后端基座）**：按 [部署指南](backend-deployment.md) 使用 Alembic 初始化 PostgreSQL，搭建 FastAPI 工程并完成登录、分类、标签、账单、日历与统计接口（含单测覆盖多标签排除去重逻辑）。
 2. **Step 2（微信小程序端）**：先完成核心三屏（今日记账工作台、历史日历与补记、周/月统计与排除筛选）及离线队列、自定义数字键盘。
 3. **Step 3（云服务器联调与微信提审）**：云服务器部署 Docker Compose + Nginx HTTPS 合法域名，真机联调弱网与跨日场景后提交微信小程序审核发布。
 4. **Step 4（V2/V3 扩展）**：小程序稳定运行后，在同仓库 `app/mcp/` 下增加 Streamable HTTP MCP Server，再对接云端 AI Agent 与微信/QQ 机器人插件。

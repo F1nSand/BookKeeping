@@ -28,18 +28,11 @@ Swagger UI 位于 `http://127.0.0.1:8000/docs`。可用 `Invoke-RestMethod http:
 
 在 Windows 上，即使去掉 `--reload` 也请保留 `--loop asyncio:SelectorEventLoop`，Psycopg 的异步连接需要使用 Selector 事件循环。
 
-在 `backend/` 执行 `docker compose up -d` 可启动本地 PostgreSQL 16。容器会在数据卷首次初始化时执行 `docs/schema.sql`，已有数据卷会保留原数据。`.env.example` 的数据库账号仅用于本地开发。后续结构变更可在基线上接入 Alembic 迁移。
+在 `backend/` 执行 `docker compose up -d postgres`，待 PostgreSQL 启动后用 `python -m alembic upgrade head` 初始化或升级数据库。存量旧库按 [后端部署与 Alembic 升级](docs/backend-deployment.md) 完成基线登记。
 
 ## 云端 Docker 部署与小程序联调
 
-`backend/compose.cloud.yaml` 同时运行 FastAPI 和 PostgreSQL。保留项目目录结构，把 `backend/` 和 `docs/` 下的两个 SQL 脚本放到服务器，并在服务器的 `backend/.env` 中配置 `POSTGRES_PASSWORD`、`WX_APPID`、`WX_SECRET`、`JWT_SECRET`。用 `openssl rand -hex 32` 可生成适用于数据库连接串的密码。
-
-```bash
-cd /opt/quick-bookkeeping/backend
-docker compose -p quick-bookkeeping -f compose.cloud.yaml up -d --build --wait
-```
-
-如果镜像已通过 `docker load` 导入，可以把 `--build` 换成 `--no-build --pull never`。
+`backend/compose.cloud.yaml` 同时运行 FastAPI 和 PostgreSQL。新库、已有生产库和镜像回滚使用 [后端部署与 Alembic 升级](docs/backend-deployment.md) 中的命令。发布完成后检查 `/api/v1/health` 与 `/api/v1/health/ready`。
 
 API 监听服务器的 `127.0.0.1:8000`。从开发电脑建立 SSH 隧道后，微信开发者工具通过默认地址 `http://127.0.0.1:18000/api/v1` 请求云端。联调期间请保留 SSH 会话。
 
@@ -55,23 +48,19 @@ ssh -N -L 127.0.0.1:18000:127.0.0.1:8000 -o ExitOnForwardFailure=yes root@47.112
 
 使用对应小程序的 `wx.login` 获取一次性 code，在 Swagger UI 调用 `POST /api/v1/auth/wx-login`。首次登录会创建账号和默认标签。把返回的 `access_token` 填入 Swagger 的 Authorize 对话框，再调用 `GET /api/v1/users/me` 或 `PATCH /api/v1/users/me`。
 
-在 `backend/` 执行 `python -m unittest discover -s tests -v` 可运行认证测试。测试使用模拟微信响应与数据库会话。
+在 `backend/` 安装开发依赖后执行 `python -m pytest tests/unit -q`。认证测试使用模拟微信响应与仓储接口。
 
 ## 支出分类与标签接口
 
 登录后，可在 Swagger 调用 `/api/v1/categories` 与 `/api/v1/tags` 查看、新建、修改或软删除分类和标签。同名标签新建会返回已有标签与 `created: false`。删除分类和标签默认保留历史账单关联，可分别通过 `reassign_to_fallback=true` 改归「其他」，或通过 `remove_from_history=true` 移除标签关联。
 
-运行 PostgreSQL 集成测试时，将 `TEST_DB_URL` 设为本地 PostgreSQL 连接串（协议为 `postgresql://`），然后在 `backend/` 执行 `python -m unittest discover -s tests -v`。测试会创建并清理独立的测试 schema。
+运行 PostgreSQL 集成测试时，将 `TEST_DB_URL` 设为本地 PostgreSQL 连接串（协议为 `postgresql://`），然后在 `backend/` 执行 `python -m pytest tests/integration -q`。测试会创建并清理独立的测试 schema。
 
 ## 账单接口
 
 Swagger 中的 `/api/v1/expenses` 提供今日汇总、筛选分页、新增、部分更新、软删除、24 小时内恢复和批量同步。新增和批量同步的每条记录需要独立的 UUID `client_request_id`。编辑可以传入新的 UUID，重试时用同一个值，后端会跳过已执行的修改。
 
-Docker 会为新数据库初始化编辑去重表。已有本地 Docker 数据库可在项目根目录执行一次增量 SQL：
-
-```powershell
-Get-Content -Raw -Encoding UTF8 docs/expense_patch_requests.sql | docker compose -f backend/compose.yaml exec -T postgres psql -U ledger -d ledger -v ON_ERROR_STOP=1
-```
+编辑去重表与账本结构由 Alembic 管理。现有 V1 API 默认访问个人账本，共享接口与小程序入口将在后续版本开放。
 
 ## 导入小程序
 

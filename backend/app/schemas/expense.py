@@ -67,6 +67,10 @@ class Expense(BaseModel):
     client_request_id: str | None
 
 
+class SharedExpense(Expense):
+    version: int
+
+
 class CategorySummary(BaseModel):
     category_id: int
     category_name: str

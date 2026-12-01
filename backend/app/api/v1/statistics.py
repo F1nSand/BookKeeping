@@ -3,14 +3,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
-from app.api.v1.auth import CurrentUser, Database
-from app.api.v1.expenses import IdQuery, parse_ids
+from app.api.deps import Database, PersonalLedger
+from app.api.query_params import IdQuery, parse_ids
 from app.core.exceptions import ApiError
+from app.db.expense_filter import ExpenseFilter
 from app.schemas.catalog import ResourceId
 from app.schemas.common import ApiResponse
 from app.schemas.statistics import StatisticsOverview, TagDetail
 from app.services import stats_service
-from app.services.expense_queries import ExpenseFilter
 
 router = APIRouter(prefix="/statistics", tags=["statistics"])
 
@@ -34,14 +34,14 @@ Filters = Annotated[ExpenseFilter, Depends(statistics_filter)]
 
 
 @router.get("/overview")
-async def overview(user: CurrentUser, db: Database, filters: Filters) -> ApiResponse[StatisticsOverview]:
-    return ApiResponse(data=await stats_service.overview(db, user, filters.start_date, filters.end_date, filters))
+async def overview(user: PersonalLedger, db: Database, filters: Filters) -> ApiResponse[StatisticsOverview]:
+    return ApiResponse(data=await stats_service.overview(db, user, filters))
 
 
 @router.get("/tags/{tag_id}")
 async def tag_detail(
     tag_id: ResourceId,
-    user: CurrentUser,
+    user: PersonalLedger,
     db: Database,
     filters: Filters,
     page: Annotated[int, Query(ge=1, le=2**31 - 1)] = 1,

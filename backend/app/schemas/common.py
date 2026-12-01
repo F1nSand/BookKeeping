@@ -1,10 +1,6 @@
-from uuid import uuid4
-
 from pydantic import BaseModel, Field
 
-
-def request_id() -> str:
-    return f"req_{uuid4().hex}"
+from app.core.context import request_id
 
 
 class ApiResponse[T](BaseModel):

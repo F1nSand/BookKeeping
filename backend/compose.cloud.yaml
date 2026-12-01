@@ -4,6 +4,11 @@ services:
     build: .
     restart: unless-stopped
     environment:
+      ENV: production
+      DOCS_ENABLED: ${DOCS_ENABLED:-false}
+      CORS_ORIGINS: '${CORS_ORIGINS:-[]}'
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-}
+      LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-0}
       DB_URL: postgresql+psycopg://ledger:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/ledger
       WX_APPID: ${WX_APPID:?set WX_APPID}
       WX_SECRET: ${WX_SECRET:?set WX_SECRET}
@@ -30,8 +35,6 @@ services:
     command: ["postgres", "-c", "timezone=Asia/Shanghai"]
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ../docs/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
-      - ../docs/expense_patch_requests.sql:/docker-entrypoint-initdb.d/02-expense-patch-requests.sql:ro
     healthcheck:
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ledger", "-d", "ledger"]
       interval: 5s

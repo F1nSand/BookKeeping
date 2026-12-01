@@ -1,6 +1,9 @@
 *
 !Dockerfile
-!requirements.txt
+!pyproject.toml
 !app/
 !app/**
+!alembic.ini
+!alembic/
+!alembic/**
 **/__pycache__/
