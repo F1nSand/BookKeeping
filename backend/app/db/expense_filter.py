@@ -14,6 +14,7 @@ class ExpenseFilter:
     category_ids: list[int] = field(default_factory=list)
     include_tag_ids: list[int] = field(default_factory=list)
     exclude_tag_ids: list[int] = field(default_factory=list)
+    created_by_user_id: int | None = None
     required_tag_id: int | None = None
 
     def conditions(self, ledger_id: int) -> ColumnElement[bool]:
@@ -28,6 +29,8 @@ class ExpenseFilter:
             clauses.append(tag_match(self.include_tag_ids))
         if self.exclude_tag_ids:
             clauses.append(~tag_match(self.exclude_tag_ids))
+        if self.created_by_user_id is not None:
+            clauses.append(expenses.c.created_by_user_id == self.created_by_user_id)
         if self.required_tag_id is not None:
             clauses.append(tag_match([self.required_tag_id]))
         return and_(*clauses)

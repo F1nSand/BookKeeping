@@ -9,7 +9,6 @@ from app.services.category_service import require_catalog_admin
 
 @ledger_write
 async def create_tag(db: AsyncSession, ledger: LedgerContext, body: TagCreate) -> TagCreation:
-    require_catalog_admin(ledger)
     return await tags.create_tag(db, ledger.id, body)
 
 

@@ -16,7 +16,11 @@ class HttpContractTests(unittest.IsolatedAsyncioTestCase):
         before = json.loads(BASELINE.read_text(encoding="utf-8"))
         spec = create_app().openapi()
         self.assertEqual(
-            {path: item for path, item in spec["paths"].items() if path != "/api/v1/health/ready"},
+            {
+                path: item for path, item in spec["paths"].items()
+                if path != "/api/v1/health/ready"
+                and not path.startswith(("/api/v1/ledgers", "/api/v1/ledger-invites/"))
+            },
             before["paths"],
         )
         schemas = spec["components"]["schemas"]

@@ -2,7 +2,7 @@ from collections.abc import AsyncIterator
 from typing import Annotated
 
 import httpx
-from fastapi import Depends, Request
+from fastapi import Depends, Path, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,6 +41,17 @@ async def active_user(actor: Actor, db: Database) -> UserProfile:
 async def personal_ledger(actor: Actor, db: Database) -> AsyncIterator[LedgerContext]:
     async with ledger_read(db, actor) as ledger:
         yield ledger
+
+
+LedgerId = Annotated[int, Path(ge=1, le=2**63 - 1)]
+
+
+async def selected_ledger(actor: Actor, db: Database, ledger_id: LedgerId) -> AsyncIterator[LedgerContext]:
+    async with ledger_read(db, actor, ledger_id) as ledger:
+        yield ledger
+
+
+SelectedLedger = Annotated[LedgerContext, Depends(selected_ledger)]
 
 
 async def wechat_client(request: Request) -> httpx.AsyncClient:

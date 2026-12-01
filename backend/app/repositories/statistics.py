@@ -41,14 +41,23 @@ AGGREGATES = """
 """
 
 
-async def overview_rows(db: AsyncSession, ledger_id: int, filters: ExpenseFilter):
+async def overview_rows(db: AsyncSession, ledger_id: int, filters: ExpenseFilter, *, include_members: bool = False):
     candidates = replace(filters, exclude_tag_ids=[])
     matched = select(
-        expenses.c.id, expenses.c.amount_cents, expenses.c.category_id, expenses.c.expense_date,
+        expenses.c.id, expenses.c.amount_cents, expenses.c.category_id, expenses.c.expense_date, expenses.c.created_by_user_id,
         tag_match(filters.exclude_tag_ids).label("excluded"),
     ).where(candidates.conditions(ledger_id)).cte("matched")
+    aggregates = AGGREGATES
+    if include_members:
+        aggregates = aggregates.replace("SELECT totals.*,", """SELECT totals.*,
+            COALESCE((SELECT jsonb_agg(member ORDER BY amount_cents DESC, user_id) FROM (
+                SELECT u.id AS user_id, u.nickname, sum(m.amount_cents) AS amount_cents, count(*) AS count
+                FROM matched m JOIN users u ON u.id = m.created_by_user_id
+                WHERE NOT m.excluded GROUP BY u.id
+            ) member), '[]') AS members,
+        """)
     query: Select[tuple[Any]] = select(literal_column("*")).select_from(text(
-        "(WITH " + AGGREGATES.lstrip().removeprefix(",") + ") AS overview"
+        "(WITH " + aggregates.lstrip().removeprefix(",") + ") AS overview"
     )).add_cte(matched).params(ledger_id=ledger_id, excluded_ids=filters.exclude_tag_ids)
     return (await db.execute(query)).mappings().one()
 

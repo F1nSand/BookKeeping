@@ -2,7 +2,7 @@ from datetime import date
 
 from pydantic import BaseModel
 
-from app.schemas.expense import Expense, ExpenseTag
+from app.schemas.expense import Expense, ExpenseTag, SharedExpense
 
 
 class StatisticsRange(BaseModel):
@@ -50,8 +50,24 @@ class StatisticsOverview(BaseModel):
     tag_ranking: list[TagAmount]
 
 
+class MemberTotal(BaseModel):
+    user_id: int
+    nickname: str
+    amount_cents: int
+    count: int
+    ratio: float
+
+
+class SharedStatisticsOverview(StatisticsOverview):
+    member_breakdown: list[MemberTotal]
+
+
 class TagDetail(BaseModel):
     tag: ExpenseTag
     total_cents: int
     count: int
     items: list[Expense]
+
+
+class LedgerTagDetail(TagDetail):
+    items: list[SharedExpense]  # type: ignore[assignment]

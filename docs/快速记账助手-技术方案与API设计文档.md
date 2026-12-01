@@ -55,7 +55,7 @@ backend/
 └── compose.cloud.yaml
 ```
 
-`Principal` 记录操作者、来源和 scopes。授权后的 `LedgerContext` 决定数据归属和角色。V1 的账单、目录、日历和统计默认使用个人账本。未来 PAT 和 MCP 入口可以在鉴权后复用相同用例。共享公开接口及小程序入口列在 [账本重构计划](plans/2026-12-01-backend-ledger-refactor.md)。
+`Principal` 记录操作者、来源和 scopes。授权后的 `LedgerContext` 决定数据归属和角色。V1 的账单、目录、日历和统计默认使用个人账本。未来 PAT 和 MCP 入口可以在鉴权后复用相同用例。共享公开接口见 [共享账本接口说明](shared-ledger-api.md)。
 
 ---
 

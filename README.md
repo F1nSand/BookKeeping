@@ -60,7 +60,7 @@ ssh -N -L 127.0.0.1:18000:127.0.0.1:8000 -o ExitOnForwardFailure=yes root@47.112
 
 Swagger 中的 `/api/v1/expenses` 提供今日汇总、筛选分页、新增、部分更新、软删除、24 小时内恢复和批量同步。新增和批量同步的每条记录需要独立的 UUID `client_request_id`。编辑可以传入新的 UUID，重试时用同一个值，后端会跳过已执行的修改。
 
-编辑去重表与账本结构由 Alembic 管理。现有 V1 API 默认访问个人账本，共享接口与小程序入口将在后续版本开放。
+编辑去重表与账本结构由 Alembic 管理。现有 V1 API 默认访问个人账本，共享账本接口已开放在 `/api/v1/ledgers`，小程序可通过 [共享账本接口说明](docs/shared-ledger-api.md) 进行联调。
 
 ## 导入小程序
 

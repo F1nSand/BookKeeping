@@ -3,7 +3,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.deps import Database
-from app.api.v1 import auth, calendar, catalog, expenses, statistics
+from app.api.v1 import auth, calendar, catalog, expenses, ledgers, statistics
 from app.core.exceptions import ApiError
 from app.schemas.common import ApiResponse
 
@@ -13,6 +13,8 @@ router.include_router(catalog.router)
 router.include_router(expenses.router)
 router.include_router(calendar.router)
 router.include_router(statistics.router)
+router.include_router(ledgers.router)
+router.include_router(ledgers.invites)
 
 
 @router.get("/health", tags=["health"])

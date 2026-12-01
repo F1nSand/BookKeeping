@@ -1,36 +1,15 @@
-from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Query
 
 from app.api.deps import Database, PersonalLedger
-from app.api.query_params import IdQuery, parse_ids
-from app.core.exceptions import ApiError
-from app.db.expense_filter import ExpenseFilter
+from app.api.query_params import Filters
 from app.schemas.catalog import ResourceId
 from app.schemas.common import ApiResponse
 from app.schemas.statistics import StatisticsOverview, TagDetail
 from app.services import stats_service
 
 router = APIRouter(prefix="/statistics", tags=["statistics"])
-
-
-def statistics_filter(
-    start_date: date,
-    end_date: date,
-    category_ids: IdQuery = "",
-    include_tag_ids: IdQuery = "",
-    exclude_tag_ids: IdQuery = "",
-) -> ExpenseFilter:
-    if not 0 <= (end_date - start_date).days < 366:
-        raise ApiError(400, 40001, "统计日期范围须为 1 至 366 天")
-    return ExpenseFilter(
-        start_date, end_date, parse_ids(category_ids),
-        parse_ids(include_tag_ids), parse_ids(exclude_tag_ids),
-    )
-
-
-Filters = Annotated[ExpenseFilter, Depends(statistics_filter)]
 
 
 @router.get("/overview")

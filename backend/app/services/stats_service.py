@@ -13,20 +13,21 @@ from app.schemas.expense import ExpenseTag
 from app.schemas.statistics import (
     CategoryAmount,
     DailyAmount,
-    StatisticsOverview,
+    LedgerTagDetail,
+    MemberTotal,
+    SharedStatisticsOverview,
     StatisticsRange,
     StatisticsSummary,
-    TagDetail,
 )
 from app.services.expense_queries import category_ratio
 
 
 async def overview(
     db: AsyncSession, user: LedgerContext, filters: ExpenseFilter,
-) -> StatisticsOverview:
+) -> SharedStatisticsOverview:
     start, end = filters.start_date, filters.end_date
     assert start is not None and end is not None
-    row = await overview_rows(db, user.id, filters)
+    row = await overview_rows(db, user.id, filters, include_members=user.shared)
     day_count = (end - start).days + 1
     today = datetime.now(ZoneInfo(user.timezone)).date()
     elapsed = max(0, (min(end, today) - start).days + 1)
@@ -41,7 +42,7 @@ async def overview(
         daily.append(DailyAmount.model_validate(amounts) if amounts else DailyAmount(
             date=day, amount_cents=0, count=0,
         ))
-    return StatisticsOverview(
+    return SharedStatisticsOverview(
         range=StatisticsRange(start_date=start, end_date=end, days_count=day_count),
         summary=StatisticsSummary(
             raw_total_cents=raw, excluded_total_cents=excluded, net_total_cents=net,
@@ -54,17 +55,21 @@ async def overview(
             for item in row["categories"]
         ],
         tag_ranking=row["net_tags"],
+        member_breakdown=[
+            MemberTotal(**item, ratio=category_ratio(item["amount_cents"], net))
+            for item in row.get("members", [])
+        ],
     )
 
 
 async def tag_detail(
     db: AsyncSession, user: LedgerContext, tag_id: int, filters: ExpenseFilter, page: int, page_size: int,
-) -> TagDetail:
+) -> LedgerTagDetail:
     tag = await historical_tag(db, user.id, tag_id)
     if tag is None:
         raise ApiError(404, 40401, "标签不存在")
     expenses = await list_expenses(db, user, replace(filters, required_tag_id=tag_id), page, page_size)
-    return TagDetail(
+    return LedgerTagDetail(
         tag=ExpenseTag.model_validate(tag), total_cents=expenses.total_cents,
         count=expenses.total_count, items=expenses.items,
     )

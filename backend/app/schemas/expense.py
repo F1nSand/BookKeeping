@@ -35,9 +35,13 @@ class ExpenseUpdate(BaseModel):
 
     @model_validator(mode="after")
     def reject_null_fields(self) -> "ExpenseUpdate":
-        if any(getattr(self, field) is None for field in self.model_fields_set):
+        if any(getattr(self, field) is None for field in self.model_fields_set if field != "expected_version"):
             raise ValueError("Expense fields cannot be null")
         return self
+
+
+class LedgerExpenseUpdate(ExpenseUpdate):
+    expected_version: Annotated[int, Field(strict=True, ge=1, le=2**63 - 1)] | None = None
 
 
 class ExpenseCategory(BaseModel):
@@ -67,8 +71,14 @@ class Expense(BaseModel):
     client_request_id: str | None
 
 
+class ExpenseCreator(BaseModel):
+    user_id: int
+    nickname: str
+
+
 class SharedExpense(Expense):
     version: int
+    created_by: ExpenseCreator
 
 
 class CategorySummary(BaseModel):
@@ -93,6 +103,14 @@ class ExpensePage(BaseModel):
     page: int
     page_size: int
     items: list[Expense]
+
+
+class LedgerExpensePage(ExpensePage):
+    items: list[SharedExpense]  # type: ignore[assignment]
+
+
+class LedgerTodayExpenses(TodayExpenses):
+    items: list[SharedExpense]  # type: ignore[assignment]
 
 
 class BatchRequest(BaseModel):

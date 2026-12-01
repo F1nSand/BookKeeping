@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.principal import LedgerContext
 from app.repositories.expenses_read import today_items
 from app.repositories.tags import list_tags
-from app.schemas.expense import CategorySummary, RecentTag, TodayExpenses
+from app.schemas.expense import CategorySummary, LedgerTodayExpenses, RecentTag
 
 
 def category_ratio(amount: int, total: int, *, digits: int | None = None) -> float:
@@ -13,7 +13,7 @@ def category_ratio(amount: int, total: int, *, digits: int | None = None) -> flo
     return ratio if digits is None else round(ratio, digits)
 
 
-async def today_expenses(db: AsyncSession, user: LedgerContext, day: date) -> TodayExpenses:
+async def today_expenses(db: AsyncSession, user: LedgerContext, day: date) -> LedgerTodayExpenses:
     items = await today_items(db, user, day)
     totals: dict[int, int] = {}
     names: dict[int, str] = {}
@@ -30,7 +30,7 @@ async def today_expenses(db: AsyncSession, user: LedgerContext, day: date) -> To
         for category_id, cents in sorted(totals.items(), key=lambda entry: (-entry[1], entry[0]))
     ]
     tags = await list_tags(db, user.id, "recent", None, "", 12)
-    return TodayExpenses(
+    return LedgerTodayExpenses(
         date=day, total_cents=total, count=len(items), category_summary=categories,
         recent_tags=[RecentTag.model_validate(tag.model_dump()) for tag in tags], items=items,
     )

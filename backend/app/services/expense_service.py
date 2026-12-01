@@ -15,9 +15,9 @@ from app.schemas.catalog import TagCreate
 from app.schemas.expense import (
     BatchRequest,
     BatchResult,
-    Expense,
     ExpenseCreate,
     ExpenseUpdate,
+    SharedExpense,
 )
 
 
@@ -68,7 +68,7 @@ async def _create(db: AsyncSession, ledger: LedgerContext, body: ExpenseCreate) 
 
 
 @ledger_write
-async def create_expense(db: AsyncSession, ledger: LedgerContext, body: ExpenseCreate) -> Expense:
+async def create_expense(db: AsyncSession, ledger: LedgerContext, body: ExpenseCreate) -> SharedExpense:
     return await get_expense(db, ledger, await _create(db, ledger, body))
 
 
@@ -76,7 +76,7 @@ async def create_expense(db: AsyncSession, ledger: LedgerContext, body: ExpenseC
 async def update_expense(
     db: AsyncSession, ledger: LedgerContext, expense_id: int, body: ExpenseUpdate,
     *, expected_version: int | None = None,
-) -> Expense:
+) -> SharedExpense:
     if body.client_request_id is not None:
         prior_id = await expenses.reserve_patch(db, ledger.id, expense_id, str(body.client_request_id))
         if prior_id is not None:
@@ -131,7 +131,7 @@ async def delete_expense(db: AsyncSession, ledger: LedgerContext, expense_id: in
 
 
 @ledger_write
-async def restore_expense(db: AsyncSession, ledger: LedgerContext, expense_id: int) -> Expense:
+async def restore_expense(db: AsyncSession, ledger: LedgerContext, expense_id: int) -> SharedExpense:
     await _require_shared_creator(db, ledger, expense_id)
     if await expenses.restore_expense(db, ledger.id, expense_id) is None:
         raise ApiError(404, 40401, "没有可恢复的账单")

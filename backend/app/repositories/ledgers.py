@@ -24,9 +24,10 @@ async def authorize(
     if row is None:
         if ledger_id is None:
             raise ApiError(401, 40101, "登录账号不可用")
-        raise ApiError(403, 40301, "账本权限不足")
+        await require_active_user(db, principal.user_id)
+        raise ApiError(403, 40302, "你已不在该共享账本中")
     if admin and row["role"] != "admin":
-        raise ApiError(403, 40301, "账本权限不足")
+        raise ApiError(403, 40301, "仅管理员可执行此操作")
     return LedgerContext(row["id"], principal, row["timezone"], row["kind"] == "shared", row["role"])
 
 
@@ -36,3 +37,10 @@ async def leave(db: AsyncSession, ledger_id: int, user_id: int) -> None:
         FROM ledgers l WHERE l.id = m.ledger_id AND l.kind = 'shared'
           AND m.ledger_id = :ledger_id AND m.user_id = :user_id AND m.left_at IS NULL
     """), {"ledger_id": ledger_id, "user_id": user_id})
+
+
+async def require_active_user(db: AsyncSession, user_id: int, *, write: bool = False) -> None:
+    lock = " FOR SHARE" if write else ""
+    user = await db.scalar(text("SELECT id FROM users WHERE id = :id AND deleted_at IS NULL" + lock), {"id": user_id})
+    if user is None:
+        raise ApiError(401, 40101, "登录账号不可用")
