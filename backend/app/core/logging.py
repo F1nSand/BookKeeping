@@ -6,7 +6,10 @@ import traceback
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         entry: dict[str, object] = {"level": record.levelname, "event": record.getMessage()}
-        for field in ("request_id", "method", "path", "status", "latency_ms", "user_id"):
+        for field in (
+            "request_id", "method", "path", "status", "latency_ms", "user_id",
+            "wechat_error_type", "wechat_http_status", "wechat_errcode",
+        ):
             if hasattr(record, field):
                 entry[field] = getattr(record, field)
         if record.exc_info:
