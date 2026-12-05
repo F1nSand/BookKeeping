@@ -27,7 +27,7 @@ class RateLimitTests(unittest.IsolatedAsyncioTestCase):
 
     def test_production_proxy_validation(self):
         base = {
-            "env": "production", "db_url": "postgresql+psycopg://localhost/ledger",
+            "env": "production", "db_url": "mysql+asyncmy://localhost/ledger",
             "wx_appid": "test", "wx_secret": "secret", "jwt_secret": "z" * 32, "login_rate_limit": 1,
         }
         for proxy in ("", "*", "0.0.0.0/0"):

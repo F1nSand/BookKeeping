@@ -4,10 +4,10 @@ import httpx
 
 from app.api.deps import wechat_client
 
-from .support import PostgreSQLCase
+from .support import MySQLCase
 
 
-class LoginTests(PostgreSQLCase):
+class LoginTests(MySQLCase):
     def test_concurrent_login_creates_one_personal_ledger_and_seeds_once(self):
         self.runner.run(self.check_login())
 

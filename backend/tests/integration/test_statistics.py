@@ -1,9 +1,9 @@
 from uuid import uuid4
 
-from .support import PostgreSQLCase
+from .support import MySQLCase
 
 
-class StatisticsTests(PostgreSQLCase):
+class StatisticsTests(MySQLCase):
     def test_statistics_excludes_each_expense_once_and_keeps_details_consistent(self):
         self.runner.run(self.check_statistics())
 

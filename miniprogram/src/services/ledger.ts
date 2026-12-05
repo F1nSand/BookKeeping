@@ -1,4 +1,4 @@
-import { API_BASE_URL } from "../config";
+import { API_STORAGE_NAMESPACE } from "../config";
 import { authenticated } from "./session";
 
 export interface Category {
@@ -65,7 +65,7 @@ interface SyncResult {
 }
 
 function key(name: string, userId: number) {
-  return name + ":" + API_BASE_URL + ":" + userId;
+  return name + ":" + API_STORAGE_NAMESPACE + ":" + userId;
 }
 
 const snapshotVersions = new Map<number, number>();

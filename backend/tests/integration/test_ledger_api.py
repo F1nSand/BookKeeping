@@ -3,10 +3,10 @@ from uuid import uuid4
 
 from app.core.security import issue_access_token
 
-from .support import TEST_KEY, PostgreSQLCase
+from .support import TEST_KEY, MySQLCase
 
 
-class LedgerApiTests(PostgreSQLCase):
+class LedgerApiTests(MySQLCase):
     async def create_ledger(self):
         data = await self.request("POST", "ledgers", json={"name": "家庭"})
         self.assertEqual(data["data"]["role"], "admin")
@@ -22,7 +22,7 @@ class LedgerApiTests(PostgreSQLCase):
     async def check_invites(self):
         ledger_id = await self.create_ledger()
         base = f"ledgers/{ledger_id}"
-        third = self.sql.execute("INSERT INTO users(wx_openid) VALUES ('third') RETURNING id").fetchone()[0]
+        third = self.user("third")
         code = await self.invite(ledger_id, max_uses=1)
         path = f"ledger-invites/{code}"
         preview = (await self.request("GET", path, user_id=self.other_id))["data"]
@@ -52,7 +52,7 @@ class LedgerApiTests(PostgreSQLCase):
         )
         self.assertEqual(rejected["code"], 40302)
         expired = await self.invite(ledger_id)
-        self.sql.execute("UPDATE ledger_invites SET expires_at = now() - interval '1 second' WHERE code = %s", (expired,))
+        self.sql.execute("UPDATE ledger_invites SET expires_at = now() - INTERVAL 1 SECOND WHERE code = %s", (expired,))
         invalid = await self.request("POST", f"ledger-invites/{expired}/join", 400, user_id=winner)
         self.assertEqual(invalid["code"], 40002)
         replacement = await self.invite(ledger_id)

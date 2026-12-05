@@ -1,6 +1,6 @@
 import { ApiError, request } from "./api";
 import type { ApiMethod } from "./api";
-import { API_BASE_URL } from "../config";
+import { API_STORAGE_NAMESPACE } from "../config";
 
 export interface SessionUser {
   id: number;
@@ -13,7 +13,7 @@ interface Session {
   user: SessionUser;
 }
 
-const storageKey = "qb_session:" + API_BASE_URL;
+const storageKey = "qb_session:" + API_STORAGE_NAMESPACE;
 let cached: Session | undefined;
 let loginInFlight: Promise<Session> | undefined;
 

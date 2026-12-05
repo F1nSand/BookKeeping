@@ -38,8 +38,8 @@ class Settings(BaseSettings):
                 url = make_url(self.db_url.get_secret_value())
             except (ArgumentError, ValueError):
                 raise RuntimeError("Invalid DB_URL") from None
-            if url.drivername != "postgresql+psycopg":
-                raise RuntimeError("DB_URL must use postgresql+psycopg")
+            if url.drivername != "mysql+asyncmy":
+                raise RuntimeError("DB_URL must use mysql+asyncmy")
         if self.env == "production":
             if self.debug or "*" in self.cors_origins:
                 raise RuntimeError("Production requires debug off and explicit CORS origins")

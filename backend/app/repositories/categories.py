@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ApiError
+from app.db.mysql import insert_unique, mysql_errno
 from app.schemas.catalog import Category, CategoryCreate, CategoryUpdate
 
 CATEGORY_COLUMNS = "id, name, icon, sort_order, is_system, is_fallback"
@@ -46,25 +47,27 @@ async def _category_for_edit(
     return dict(row)
 
 
-async def require_selectable_category(db: AsyncSession, ledger_id: int, category_id: int) -> None:
+async def require_selectable_category(db: AsyncSession, ledger_id: int, category_id: int) -> int:
     result = await db.execute(
         text("""
-            SELECT id FROM categories
+            SELECT scope_id FROM categories
             WHERE id = :category_id AND deleted_at IS NULL
               AND (is_system OR ledger_id = :ledger_id)
             FOR SHARE
         """),
         {"category_id": category_id, "ledger_id": ledger_id},
     )
-    if result.scalar_one_or_none() is None:
+    scope = result.scalar_one_or_none()
+    if scope is None:
         raise ApiError(404, 40401, "分类不存在")
+    return scope
 
 
 async def _reject_system_name(db: AsyncSession, name: str) -> None:
     result = await db.execute(
         text("""
             SELECT 1 FROM categories
-            WHERE is_system AND deleted_at IS NULL AND lower(name) = lower(:name)
+            WHERE is_system AND deleted_at IS NULL AND scope_id = 0 AND active_name = lower(:name)
         """),
         {"name": name},
     )
@@ -74,20 +77,16 @@ async def _reject_system_name(db: AsyncSession, name: str) -> None:
 
 async def create_category(db: AsyncSession, ledger_id: int, body: CategoryCreate) -> Category:
     await _reject_system_name(db, body.name)
-    result = await db.execute(
-        text(f"""
+    result = await insert_unique(
+        db, text("""
             INSERT INTO categories (ledger_id, name, icon, sort_order)
             VALUES (:ledger_id, :name, :icon, :sort_order)
-            ON CONFLICT DO NOTHING
-            RETURNING {CATEGORY_COLUMNS}
         """),
         {"ledger_id": ledger_id, **body.model_dump()},
     )
-    row = result.mappings().one_or_none()
-    if row is None:
+    if result is None:
         raise ApiError(409, 40901, "分类名称已存在")
-    category = Category.model_validate(row)
-    return category
+    return Category.model_validate(await _category_for_edit(db, ledger_id, result.lastrowid, lock_row=False))
 
 
 async def update_category(
@@ -99,23 +98,21 @@ async def update_category(
     if body.name is not None:
         await _reject_system_name(db, body.name)
     try:
-        result = await db.execute(
-            text(f"""
+        await db.execute(
+            text("""
                 UPDATE categories
                 SET name = COALESCE(:name, name), icon = COALESCE(:icon, icon),
                     sort_order = COALESCE(:sort_order, sort_order)
                 WHERE id = :category_id AND ledger_id = :ledger_id
-                RETURNING {CATEGORY_COLUMNS}
             """),
             {"category_id": category_id, "ledger_id": ledger_id, **body.model_dump()},
         )
     except IntegrityError as error:
-        if getattr(getattr(error.orig, 'diag', None), "constraint_name", None) in {"uk_categories_ledger_name", "uk_categories_user_name"}:
+        if mysql_errno(error) == 1062:
             raise ApiError(409, 40901, "分类名称已存在") from error
         raise
 
-    category = Category.model_validate(result.mappings().one())
-    return category
+    return Category.model_validate(await _category_for_edit(db, ledger_id, category_id, lock_row=False))
 
 
 async def delete_category(
@@ -136,14 +133,14 @@ async def delete_category(
             raise ApiError(500, 50000, "系统兜底分类未配置")
         await db.execute(
             text("""
-                UPDATE expenses SET category_id = :fallback_id, version = version + 1
+                UPDATE expenses SET category_id = :fallback_id, category_scope_id = 0, version = version + 1
                 WHERE ledger_id = :ledger_id AND category_id = :category_id
             """),
             {**params, "fallback_id": fallback_id},
         )
     await db.execute(
         text("""
-            UPDATE categories SET deleted_at = NOW()
+            UPDATE categories SET deleted_at = NOW(6)
             WHERE id = :category_id AND ledger_id = :ledger_id
         """),
         params,

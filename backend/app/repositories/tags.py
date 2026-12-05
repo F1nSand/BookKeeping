@@ -1,15 +1,24 @@
 from collections.abc import Mapping
 from typing import Any, Literal
 
-from sqlalchemy import text
+from sqlalchemy import bindparam, text
+from sqlalchemy.engine import RowMapping
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ApiError
+from app.db.mysql import insert_unique, mysql_errno, utc_datetime
 from app.repositories.categories import require_selectable_category
 from app.schemas.catalog import Tag, TagCreate, TagCreation, TagUpdate
 
 TAG_COLUMNS = "id, name, default_category_id, usage_count, last_used_at"
+
+
+def _tag_values(row: RowMapping) -> dict[str, Any]:
+    values = dict(row)
+    if values["last_used_at"] is not None:
+        values["last_used_at"] = utc_datetime(values["last_used_at"])
+    return values
 
 
 async def list_tags(
@@ -21,25 +30,25 @@ async def list_tags(
     limit: int,
 ) -> list[Tag]:
     order = (
-        "last_used_at DESC NULLS LAST, usage_count DESC"
+        "last_used_at DESC, usage_count DESC"
         if sort == "recent"
-        else "usage_count DESC, last_used_at DESC NULLS LAST"
+        else "usage_count DESC, last_used_at DESC"
     )
     keyword = keyword.strip()
-    search = "AND strpos(lower(name), lower(:keyword)) > 0" if keyword else ""
+    search = "AND LOCATE(LOWER(:keyword), LOWER(name)) > 0" if keyword else ""
     result = await db.execute(
         text(f"""
             SELECT {TAG_COLUMNS}
             FROM tags
             WHERE ledger_id = :ledger_id AND deleted_at IS NULL
               {search}
-            ORDER BY (default_category_id = :category_id) DESC NULLS LAST,
+            ORDER BY (default_category_id = :category_id) DESC,
                      {order}, id
             LIMIT :limit
         """),
         {"ledger_id": ledger_id, "category_id": category_id, "keyword": keyword.strip(), "limit": limit},
     )
-    return [Tag.model_validate(row) for row in result.mappings()]
+    return [Tag.model_validate(_tag_values(row)) for row in result.mappings()]
 
 
 async def create_tag(db: AsyncSession, ledger_id: int, body: TagCreate) -> TagCreation:
@@ -53,29 +62,25 @@ async def resolve_tag(db: AsyncSession, ledger_id: int, body: TagCreate) -> TagC
         existing = await db.execute(
             text(f"""
                 SELECT {TAG_COLUMNS} FROM tags
-                WHERE ledger_id = :ledger_id AND deleted_at IS NULL AND lower(name) = lower(:name)
+                WHERE ledger_id = :ledger_id AND active_name = lower(:name)
                 FOR UPDATE
             """),
             params,
         )
         row = existing.mappings().one_or_none()
         if row is not None:
-            return TagCreation(created=False, **row)
+            return TagCreation(created=False, **_tag_values(row))
 
+        scope = 0
         if body.default_category_id is not None:
-            await require_selectable_category(db, ledger_id, body.default_category_id)
-        inserted = await db.execute(
-            text(f"""
-                INSERT INTO tags (ledger_id, name, default_category_id)
-                VALUES (:ledger_id, :name, :default_category_id)
-                ON CONFLICT DO NOTHING
-                RETURNING {TAG_COLUMNS}
-            """),
-            params,
-        )
-        row = inserted.mappings().one_or_none()
-        if row is not None:
-            return TagCreation(created=True, **row)
+            scope = await require_selectable_category(db, ledger_id, body.default_category_id)
+        inserted = await insert_unique(db, text("""
+            INSERT INTO tags (ledger_id, name, default_category_id, category_scope_id)
+            VALUES (:ledger_id, :name, :default_category_id, :scope)
+        """), {**params, "scope": scope})
+        if inserted is not None:
+            values = await _tag_for_edit(db, ledger_id, inserted.lastrowid, lock_row=False)
+            return TagCreation(created=True, **values)
 
     raise ApiError(500, 50000, "标签正在变更，请重试")
 
@@ -93,26 +98,28 @@ async def _tag_for_edit(db: AsyncSession, ledger_id: int, tag_id: int, *, lock_r
     row = result.mappings().one_or_none()
     if row is None:
         raise ApiError(404, 40401, "标签不存在")
-    return dict(row)
+    return _tag_values(row)
 
 
 async def update_tag(db: AsyncSession, ledger_id: int, tag_id: int, body: TagUpdate) -> Tag:
     current = await _tag_for_edit(db, ledger_id, tag_id, lock_row=bool(body.model_fields_set))
     if not body.model_fields_set:
         return Tag.model_validate(current)
+    scope = 0
     if body.default_category_id is not None:
-        await require_selectable_category(db, ledger_id, body.default_category_id)
+        scope = await require_selectable_category(db, ledger_id, body.default_category_id)
     try:
-        result = await db.execute(
-            text(f"""
+        await db.execute(
+            text("""
                 UPDATE tags
                 SET name = COALESCE(:name, name),
                     default_category_id = CASE WHEN :update_category
-                        THEN :default_category_id ELSE default_category_id END
+                        THEN :default_category_id ELSE default_category_id END,
+                    category_scope_id = CASE WHEN :update_category THEN :scope ELSE category_scope_id END
                 WHERE id = :tag_id AND ledger_id = :ledger_id
-                RETURNING {TAG_COLUMNS}
             """),
             {
+                "scope": scope,
                 "tag_id": tag_id,
                 "ledger_id": ledger_id,
                 "update_category": "default_category_id" in body.model_fields_set,
@@ -120,12 +127,11 @@ async def update_tag(db: AsyncSession, ledger_id: int, tag_id: int, body: TagUpd
             },
         )
     except IntegrityError as error:
-        if getattr(getattr(error.orig, 'diag', None), "constraint_name", None) in {"uk_tags_ledger_name", "uk_tags_user_name"}:
+        if mysql_errno(error) == 1062:
             raise ApiError(409, 40901, "标签名称已存在") from error
         raise
 
-    tag = Tag.model_validate(result.mappings().one())
-    return tag
+    return Tag.model_validate(await _tag_for_edit(db, ledger_id, tag_id, lock_row=False))
 
 
 async def delete_tag(db: AsyncSession, ledger_id: int, tag_id: int, remove_from_history: bool) -> None:
@@ -134,20 +140,18 @@ async def delete_tag(db: AsyncSession, ledger_id: int, tag_id: int, remove_from_
     if remove_from_history:
         await db.execute(
             text("""
-                DELETE FROM expense_tags AS link USING expenses AS expense
-                WHERE link.tag_id = :tag_id AND link.expense_id = expense.id
-                  AND expense.ledger_id = :ledger_id
+                DELETE FROM expense_tags WHERE ledger_id = :ledger_id AND tag_id = :tag_id
             """),
             params,
         )
     await db.execute(
-        text("UPDATE tags SET deleted_at = NOW() WHERE id = :tag_id AND ledger_id = :ledger_id"),
+        text("UPDATE tags SET deleted_at = NOW(6) WHERE id = :tag_id AND ledger_id = :ledger_id"),
         params,
     )
 
 async def lock_active_ids(db: AsyncSession, ledger_id: int, ids: set[int]) -> set[int]:
     result = await db.execute(text("""
-        SELECT id FROM tags WHERE ledger_id = :ledger_id AND deleted_at IS NULL AND id = ANY(:ids)
-        ORDER BY id FOR NO KEY UPDATE
-    """), {"ledger_id": ledger_id, "ids": sorted(ids)})
+        SELECT id FROM tags WHERE ledger_id = :ledger_id AND deleted_at IS NULL AND id IN :ids
+        ORDER BY id FOR UPDATE
+    """).bindparams(bindparam("ids", expanding=True)), {"ledger_id": ledger_id, "ids": sorted(ids)})
     return set(result.scalars())

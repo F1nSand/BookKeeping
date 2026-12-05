@@ -12,19 +12,20 @@ def create_engine(settings: Settings) -> AsyncEngine | None:
     if not settings.db_url:
         return None
     url = make_url(settings.db_url.get_secret_value())
-    previous = url.query.get('options', '')
-    if isinstance(previous, tuple):
-        previous = ' '.join(previous)
-    options = f'{previous} -c statement_timeout={settings.statement_timeout_ms}'.strip()
     return create_async_engine(
         url,
+        isolation_level="READ COMMITTED",
         pool_size=settings.pool_size,
         max_overflow=settings.max_overflow,
         pool_timeout=settings.pool_timeout,
         pool_recycle=settings.pool_recycle,
         pool_pre_ping=True,
         hide_parameters=True,
-        connect_args={"options": options},
+        connect_args={"init_command": (
+            "SET SESSION time_zone = '+00:00', "
+            f"SESSION max_execution_time = {settings.statement_timeout_ms}, "
+            "SESSION innodb_lock_wait_timeout = 5"
+        )},
     )
 
 

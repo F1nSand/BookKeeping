@@ -1,16 +1,21 @@
 services:
-  postgres:
-    image: postgres:16
+  mysql:
+    image: mysql:8.0
     environment:
-      POSTGRES_DB: ledger
-      POSTGRES_USER: ledger
-      POSTGRES_PASSWORD: ledger_local
-      TZ: Asia/Shanghai
-    command: ["postgres", "-c", "timezone=Asia/Shanghai"]
+      MYSQL_DATABASE: ledger
+      MYSQL_USER: ledger
+      MYSQL_PASSWORD: ledger_local
+      MYSQL_ROOT_PASSWORD: ledger_root_local
+    command: ["--default-time-zone=+00:00"]
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:13306:3306"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysql -h127.0.0.1 -u ledger -p$$MYSQL_PASSWORD ledger -e 'SELECT 1'"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
 
 volumes:
-  postgres_data:
+  mysql_data:

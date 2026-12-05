@@ -1,14 +1,15 @@
 from sqlalchemy import create_engine, pool
+from sqlalchemy.engine import URL, make_url
 
 from alembic import context
 from app.core.config import get_settings
 
 
-def migration_url() -> str:
+def migration_url() -> URL:
     settings = get_settings()
     if not settings.db_url:
         raise RuntimeError("DB_URL is required for migrations")
-    return settings.db_url.get_secret_value()
+    return make_url(settings.db_url.get_secret_value()).set(drivername="mysql+pymysql")
 
 
 provided = context.config.attributes.get("connection")

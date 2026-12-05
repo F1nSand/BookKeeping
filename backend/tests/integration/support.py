@@ -6,15 +6,16 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import httpx
-import psycopg
+import pymysql
 from alembic.config import Config
-from psycopg import sql
 from sqlalchemy import create_engine
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from alembic import command
 from app.core.config import Settings, get_settings
 from app.core.security import issue_access_token
+from app.db.session import create_engine as create_app_engine
 from app.db.session import get_db_session
 from app.main import create_app
 
@@ -23,44 +24,58 @@ TEST_KEY = "catalog-integration-test-signing-key"
 BACKEND = Path(__file__).resolve().parents[2]
 
 
-@unittest.skipUnless(TEST_DB_URL, "Set TEST_DB_URL to run PostgreSQL integration tests")
-class PostgreSQLCase(unittest.TestCase):
-    def migrate(self, schema, revision="head", *, stamp=False):
-        url = TEST_DB_URL.replace("postgresql://", "postgresql+psycopg://", 1)
-        engine = create_engine(url, connect_args={"options": f"-c search_path={schema}"})
+SCHEMA_SQL = BACKEND / "alembic" / "versions" / "1000_mysql_baseline.sql"
+
+
+class DatabaseClient:
+    def __init__(self, url):
+        self.connection = pymysql.connect(
+            host=url.host or "127.0.0.1", port=url.port or 3306,
+            user=url.username, password=url.password or "", charset="utf8mb4", autocommit=True,
+            init_command="SET SESSION time_zone = '+00:00'",
+        )
+
+    def execute(self, statement, params=None):
+        cursor = self.connection.cursor()
+        cursor.execute(statement, params)
+        return cursor
+
+
+@unittest.skipUnless(TEST_DB_URL, "Set TEST_DB_URL to run MySQL integration tests")
+class MySQLCase(unittest.TestCase):
+    def migrate(self, database):
+        engine = create_engine(self.url.set(drivername="mysql+pymysql", database=database))
         try:
             config = Config(str(BACKEND / "alembic.ini"))
             with engine.connect() as connection:
                 config.attributes["connection"] = connection
-                (command.stamp if stamp else command.upgrade)(config, revision)
+                command.upgrade(config, "head")
         finally:
             engine.dispose()
 
-    def setUp(self):
-        # Psycopg async connections require a selector loop on Windows.
-        self.runner = asyncio.Runner(loop_factory=asyncio.SelectorEventLoop)
-        self.addCleanup(self.runner.close)
-        schema = "test_catalog_" + uuid4().hex
-        identifier = sql.Identifier(schema)
-        self.sql = psycopg.connect(TEST_DB_URL, autocommit=True)
-        self.addCleanup(self.sql.close)
-        self.sql.execute(sql.SQL("CREATE SCHEMA {}").format(identifier))
-        self.addCleanup(self.sql.execute, sql.SQL("DROP SCHEMA {} CASCADE").format(identifier))
-        self.sql.execute(sql.SQL("SET search_path TO {}").format(identifier))
-        self.migrate(schema)
-        self.user_id, self.other_id = [
-            row[0] for row in self.sql.execute(
-                "INSERT INTO users (wx_openid) VALUES ('user'), ('other') RETURNING id"
-            )
-        ]
-        self.fallback_id = self.sql.execute(
-            "SELECT id FROM categories WHERE is_fallback"
-        ).fetchone()[0]
+    def new_database(self):
+        database = "test_ledger_" + uuid4().hex
+        self.sql.execute(f"CREATE DATABASE `{database}` CHARACTER SET utf8mb4")
+        self.addCleanup(self.sql.execute, f"DROP DATABASE `{database}`")
+        self.sql.connection.select_db(database)
+        return database
 
-        engine = create_async_engine(
-            TEST_DB_URL.replace("postgresql://", "postgresql+psycopg://", 1),
-            connect_args={"options": f"-c search_path={schema}"},
-        )
+    def setUp(self):
+        self.runner = asyncio.Runner()
+        self.addCleanup(self.runner.close)
+        self.url = make_url(TEST_DB_URL)
+        self.sql = DatabaseClient(self.url)
+        self.addCleanup(self.sql.connection.close)
+        database = self.new_database()
+        self.migrate(database)
+        self.user_id = self.user("user")
+        self.other_id = self.user("other")
+        self.fallback_id = self.sql.execute("SELECT id FROM categories WHERE is_fallback").fetchone()[0]
+
+        engine = create_app_engine(Settings(
+            env="test", db_url=self.url.set(drivername="mysql+asyncmy", database=database).render_as_string(hide_password=False),
+        ))
+        assert engine is not None
         self.addCleanup(lambda: self.runner.run(engine.dispose()))
         sessions = self.sessions = async_sessionmaker(engine)
         self.app = create_app()
@@ -96,11 +111,28 @@ class PostgreSQLCase(unittest.TestCase):
         self.assertEqual(response.status_code, status, response.text)
         return response.json()
 
-    def expense(self, category_id):
+    def user(self, openid):
+        user = self.sql.execute("INSERT INTO users (wx_openid) VALUES (%s)", (openid,)).lastrowid
+        ledger = self.sql.execute(
+            "INSERT INTO ledgers (kind, personal_owner_user_id) VALUES ('personal', %s)", (user,),
+        ).lastrowid
+        self.sql.execute(
+            "INSERT INTO ledger_members (ledger_id, user_id, role) VALUES (%s, %s, 'admin')", (ledger, user),
+        )
+        return user
+
+    def personal(self, user_id):
+        return self.sql.execute(
+            "SELECT id FROM ledgers WHERE personal_owner_user_id = %s", (user_id,),
+        ).fetchone()[0]
+
+    def expense(self, category_id, user_id=None):
+        user_id = self.user_id if user_id is None else user_id
         return self.sql.execute(
             """
-            INSERT INTO expenses (user_id, category_id, amount_cents, expense_date, expense_time)
-            VALUES (%s, %s, 100, CURRENT_DATE, NOW()) RETURNING id
+            INSERT INTO expenses (ledger_id, created_by_user_id, category_id, category_scope_id,
+                                  amount_cents, expense_date, expense_time)
+            SELECT %s, %s, id, scope_id, 100, CURRENT_DATE, NOW(6) FROM categories WHERE id = %s
             """,
-            (self.user_id, category_id),
-        ).fetchone()[0]
+            (self.personal(user_id), user_id, category_id),
+        ).lastrowid

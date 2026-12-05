@@ -1,0 +1,4 @@
+{
+  "containerPort": 8000,
+  "dockerfilePath": "Dockerfile"
+}
