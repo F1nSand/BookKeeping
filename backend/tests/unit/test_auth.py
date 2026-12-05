@@ -77,6 +77,16 @@ class AuthApiTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((response.status_code, response.json()["code"]), (400, 40001))
         self.db.begin.assert_not_called()
 
+    async def test_wechat_upstream_rejection_logs_only_diagnostic_fields(self):
+        with self.assertLogs("app.services.auth_service", level="WARNING") as logs:
+            response = await self.login({"errcode": 40125, "errmsg": "sensitive upstream details"})
+        self.assertEqual((response.status_code, response.json()["code"]), (500, 50000))
+        record = logs.records[0]
+        self.assertEqual(record.wechat_errcode, 40125)
+        self.assertEqual(record.request_id, response.json()["request_id"])
+        self.assertNotIn("sensitive upstream details", str(record.__dict__))
+        self.db.begin.assert_not_called()
+
     async def test_seed_error_exits_transaction_without_token(self):
         with patch("app.repositories.users.create_login_user", return_value=USER), patch(
             "app.repositories.users.seed_tags", side_effect=SQLAlchemyError("seed failed"),
