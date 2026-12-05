@@ -1,10 +1,10 @@
 import asyncio
 from uuid import uuid4
 
-from .support import PostgreSQLCase
+from .support import MySQLCase
 
 
-class ExpensesTests(PostgreSQLCase):
+class ExpensesTests(MySQLCase):
     def test_expense_lifecycle(self):
         self.runner.run(self.check_expense_lifecycle())
 
@@ -52,7 +52,7 @@ class ExpensesTests(PostgreSQLCase):
         restored = (await self.request("POST", f"{path}/restore"))["data"]
         self.assertEqual(restored["id"], expense_id)
         await self.request("DELETE", path)
-        self.sql.execute("UPDATE expenses SET deleted_at = NOW() - INTERVAL '25 hours' WHERE id = %s", (expense_id,))
+        self.sql.execute("UPDATE expenses SET deleted_at = NOW() - INTERVAL 25 HOUR WHERE id = %s", (expense_id,))
         await self.request("POST", f"{path}/restore", 404)
 
     def test_expense_batch_keeps_valid_records(self):

@@ -4,11 +4,11 @@ from contextlib import asynccontextmanager
 from functools import wraps
 from typing import Concatenate
 
-from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.principal import LedgerContext, Principal
+from app.db.mysql import mysql_errno
 from app.repositories.ledgers import authorize
 
 
@@ -26,7 +26,10 @@ def ledger_write[**P, T](
                     ledger = await authorize(db, principal, ledger_id, write=True)
                     return await operation(db, ledger, *args, **kwargs)
             except DBAPIError as error:
-                if getattr(error.orig, "sqlstate", None) not in {"40P01", "40001"} or attempt == 2:
+                cause: BaseException | None = error
+                while cause is not None and mysql_errno(cause) not in {1205, 1213}:
+                    cause = cause.__cause__ or cause.__context__
+                if cause is None or attempt == 2:
                     raise
                 await asyncio.sleep(0.01 * (attempt + 1))
         raise AssertionError("transaction retry loop exhausted")
@@ -39,5 +42,5 @@ async def ledger_read(
 ) -> AsyncIterator[LedgerContext]:
     async with db.begin():
         # Membership and data use one snapshot, including multi-query responses.
-        await db.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
+        await db.connection(execution_options={"isolation_level": "REPEATABLE READ"})
         yield await authorize(db, principal, ledger_id)

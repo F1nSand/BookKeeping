@@ -33,9 +33,9 @@ async def authorize(
 
 async def leave(db: AsyncSession, ledger_id: int, user_id: int) -> None:
     await db.execute(text("""
-        UPDATE ledger_members m SET left_at = now()
-        FROM ledgers l WHERE l.id = m.ledger_id AND l.kind = 'shared'
-          AND m.ledger_id = :ledger_id AND m.user_id = :user_id AND m.left_at IS NULL
+        UPDATE ledger_members m JOIN ledgers l ON l.id = m.ledger_id
+        SET m.left_at = NOW(6)
+        WHERE l.kind = 'shared' AND m.ledger_id = :ledger_id AND m.user_id = :user_id AND m.left_at IS NULL
     """), {"ledger_id": ledger_id, "user_id": user_id})
 
 

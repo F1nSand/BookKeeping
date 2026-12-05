@@ -1,6 +1,6 @@
 # 快速记账助手 V1.0
 
-`backend/` 是 FastAPI 项目，`miniprogram/` 是原生微信小程序项目。产品需求、REST API 设计和 PostgreSQL 建表脚本位于 `docs/`。
+`backend/` 是 FastAPI 项目，`miniprogram/` 是原生微信小程序项目。产品需求、REST API 设计和部署指南位于 `docs/`，当前建表脚本由后端 Alembic 管理。
 
 ## 现有功能
 
@@ -20,31 +20,23 @@
 cd backend
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-Copy-Item .env.example .env
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --loop asyncio:SelectorEventLoop
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+docker compose up -d --wait mysql
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
 Swagger UI 位于 `http://127.0.0.1:8000/docs`。可用 `Invoke-RestMethod http://127.0.0.1:8000/api/v1/health` 验证 API 进程，健康检查无需连接数据库。
 
-在 Windows 上，即使去掉 `--reload` 也请保留 `--loop asyncio:SelectorEventLoop`，Psycopg 的异步连接需要使用 Selector 事件循环。
+本地 MySQL 8.0 监听 `127.0.0.1:13306`。旧 PostgreSQL 容器及卷可保持停机，项目使用独立的 MySQL 数据卷。
 
-在 `backend/` 执行 `docker compose up -d postgres`，待 PostgreSQL 启动后用 `python -m alembic upgrade head` 初始化或升级数据库。存量旧库按 [后端部署与 Alembic 升级](docs/backend-deployment.md) 完成基线登记。
+## 微信云托管部署
 
-## 云端 Docker 部署与小程序联调
-
-`backend/compose.cloud.yaml` 同时运行 FastAPI 和 PostgreSQL。新库、已有生产库和镜像回滚使用 [后端部署与 Alembic 升级](docs/backend-deployment.md) 中的命令。发布完成后检查 `/api/v1/health` 与 `/api/v1/health/ready`。
-
-API 监听服务器的 `127.0.0.1:8000`。从开发电脑建立 SSH 隧道后，微信开发者工具通过默认地址 `http://127.0.0.1:18000/api/v1` 请求云端。联调期间请保留 SSH 会话。
-
-```powershell
-ssh -N -L 127.0.0.1:18000:127.0.0.1:8000 -o ExitOnForwardFailure=yes root@47.112.203.71
-```
-
-真机和发布版需要给 API 配置 HTTPS 域名，在微信公众平台将其配置为 `request` 合法域名，再更新 `miniprogram/src/config.ts`。
+在微信云托管选中新建的空 MySQL 8.0 数据库，执行 [建表 SQL](backend/alembic/versions/1000_mysql_baseline.sql)。以后端目录作为构建上下文，使用其中的 Dockerfile，容器端口设为 `8000`。在云托管服务设置数据库内网连接串和微信登录凭证。详细步骤见 [后端部署指南](docs/backend-deployment.md)。
 
 ## 微信登录与当前用户接口
 
-本地联调时启动 PostgreSQL，并在 `backend/.env` 填写配对的 `WX_APPID`、`WX_SECRET`，以及独立的随机 `JWT_SECRET`（至少 32 字节）。可用 `python -c "import secrets; print(secrets.token_urlsafe(32))"` 生成签名密钥。
+本地联调时启动 MySQL，并在 `backend/.env` 填写配对的 `WX_APPID`、`WX_SECRET`，以及独立的随机 `JWT_SECRET`（至少 32 字节）。可用 `python -c "import secrets; print(secrets.token_urlsafe(32))"` 生成签名密钥。
 
 使用对应小程序的 `wx.login` 获取一次性 code，在 Swagger UI 调用 `POST /api/v1/auth/wx-login`。首次登录会创建账号和默认标签。把返回的 `access_token` 填入 Swagger 的 Authorize 对话框，再调用 `GET /api/v1/users/me` 或 `PATCH /api/v1/users/me`。
 
@@ -54,7 +46,7 @@ ssh -N -L 127.0.0.1:18000:127.0.0.1:8000 -o ExitOnForwardFailure=yes root@47.112
 
 登录后，可在 Swagger 调用 `/api/v1/categories` 与 `/api/v1/tags` 查看、新建、修改或软删除分类和标签。同名标签新建会返回已有标签与 `created: false`。删除分类和标签默认保留历史账单关联，可分别通过 `reassign_to_fallback=true` 改归「其他」，或通过 `remove_from_history=true` 移除标签关联。
 
-运行 PostgreSQL 集成测试时，将 `TEST_DB_URL` 设为本地 PostgreSQL 连接串（协议为 `postgresql://`），然后在 `backend/` 执行 `python -m pytest tests/integration -q`。测试会创建并清理独立的测试 schema。
+运行 MySQL 集成测试时，将 `TEST_DB_URL` 设为可创建和清理独立测试数据库的本机 MySQL 连接串，然后在 `backend/` 执行 `python -m pytest tests -q`。具体配置见 [部署指南](docs/backend-deployment.md)。
 
 ## 账单接口
 
@@ -64,11 +56,11 @@ Swagger 中的 `/api/v1/expenses` 提供今日汇总、筛选分页、新增、�
 
 ## 导入小程序
 
-1. 在微信开发者工具导入 `miniprogram/`。工程默认使用测试号配置，正式联调时换成自己的小程序 AppID。
-2. 本地模拟器联调时，在开发者工具的本地设置中开启“不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书”。
-3. 后端启动后，在「我的」页点击「检查服务连接」。`miniprogram/src/config.ts` 默认使用云端联调隧道。若需直连本机 FastAPI，可将端口改为 `8000`。真机和正式版使用已配置的 HTTPS 请求域名。
+1. 在微信开发者工具导入 `miniprogram/`，仅在本机配置真实小程序 App ID。AppSecret、JWT 签名密钥和数据库凭证放在服务器上 Git 忽略的 `backend/.env`。
+2. 小程序默认通过 `wx.cloud.callContainer` 访问云托管。使用开发者工具联调本机后端时，在 `miniprogram/src/config.ts` 将 `API_TRANSPORT.mode` 设为 `local`。
+3. 后端启动后，在「我的」页找到「服务诊断」，点「检查连接」。此操作检查 `/api/v1/health/ready`，会同时验证服务器访问和后端数据库连接。
 
-「今日」页启动时会静默登录，并加载后端的分类、最近标签和当日账单。请确认微信开发者工具中的小程序 AppID 与 `backend/.env` 中的 `WX_APPID` 对应，并配置 `WX_SECRET`、`JWT_SECRET` 后重启 FastAPI。此前的本地预览记录保留在原存储中，真实账单从服务端加载。
+「今日」页启动时会静默登录，并加载后端的分类、最近标签和当日账单。请确认后端的 `WX_APPID`、`WX_SECRET` 对应该小程序。MySQL 的云端与本机会话、缓存及待同步队列分别保存，历史分区继续保留在设备上。
 
 首次联网加载分类后，断网也可以记账。小程序先将请求持久化到本地待同步队列，再更新今日列表。回到前台、网络恢复或点击「重试」会重新提交同一个请求编号。被服务端拒绝的条目可点「恢复草稿」修正后提交。
 

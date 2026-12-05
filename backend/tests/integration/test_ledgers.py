@@ -2,6 +2,7 @@ import asyncio
 from datetime import date
 from uuid import uuid4
 
+from pymysql.err import IntegrityError, OperationalError
 from sqlalchemy import text
 
 from app.core.exceptions import ApiError
@@ -12,15 +13,15 @@ from app.repositories.ledgers import authorize, leave
 from app.schemas.expense import ExpenseCreate, ExpenseUpdate, SharedExpense
 from app.services import expense_service, stats_service
 
-from .support import PostgreSQLCase
+from .support import MySQLCase
 
 
-class LedgerTests(PostgreSQLCase):
+class LedgerTests(MySQLCase):
     def test_shared_isolation_version_and_revocation(self):
         self.runner.run(self.check_shared())
 
     async def check_shared(self):
-        ledger_id = self.sql.execute("INSERT INTO ledgers(kind) VALUES ('shared') RETURNING id").fetchone()[0]
+        ledger_id = self.sql.execute("INSERT INTO ledgers(kind) VALUES ('shared')").lastrowid
         self.sql.execute(
             "INSERT INTO ledger_members(ledger_id, user_id, role) VALUES (%s, %s, 'admin'), (%s, %s, 'member')",
             (ledger_id, self.user_id, ledger_id, self.other_id),
@@ -40,9 +41,7 @@ class LedgerTests(PostgreSQLCase):
         self.assertIsInstance(shared, SharedExpense)
         self.assertEqual(shared.version, 1)
         self.assertEqual(shared.id, replay.id)
-        third_user = self.sql.execute(
-            "INSERT INTO users (wx_openid) VALUES ('shared-observer') RETURNING id",
-        ).fetchone()[0]
+        third_user = self.user("shared-observer")
         self.sql.execute(
             "INSERT INTO ledger_members (ledger_id, user_id, role) VALUES (%s, %s, 'member')",
             (ledger_id, third_user),
@@ -120,17 +119,16 @@ class LedgerTests(PostgreSQLCase):
         tag = (await self.request("POST", "tags", json={"name": "私有"}))["data"]
         read = (await self.request("PATCH", f"tags/{tag['id']}", json={}))["data"]
         self.assertEqual(read["id"], tag["id"])
-        other_expense_id = self.sql.execute("""
-            INSERT INTO expenses (user_id, category_id, amount_cents, expense_date, expense_time)
-            VALUES (%s, %s, 1, CURRENT_DATE, NOW()) RETURNING id
-        """, (self.other_id, self.fallback_id)).fetchone()[0]
-        import psycopg
-
-        with self.assertRaises(psycopg.errors.ForeignKeyViolation):
-            self.sql.execute(
-                "INSERT INTO expense_tags (expense_id, tag_id) VALUES (%s, %s)",
-                (other_expense_id, tag["id"]),
-            )
+        other_expense_id = self.expense(self.fallback_id, self.other_id)
+        for scope in (self.personal(self.other_id), self.personal(self.user_id)):
+            with self.assertRaises(IntegrityError):
+                self.sql.execute(
+                    "INSERT INTO expense_tags (ledger_id, expense_id, tag_id) VALUES (%s, %s, %s)",
+                    (scope, other_expense_id, tag["id"]),
+                )
+        with self.assertRaises(OperationalError) as invalid_scope:
+            self.expense(category["id"], self.other_id)
+        self.assertEqual(invalid_scope.exception.args[0], 3819)
 
     def test_same_actor_can_write_two_unrelated_expenses(self):
         self.runner.run(self.check_independent_writes())

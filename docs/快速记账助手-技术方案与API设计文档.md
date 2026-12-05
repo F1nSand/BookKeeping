@@ -20,21 +20,16 @@
 | :--- | :--- | :--- | :--- |
 | **微信小程序端** | **微信原生小程序（TypeScript + WXML/WXSS）** + **Vant Weapp**（基础组件） + **ECharts for Weixin**（图表） | 1. 启动最快、包体积最小，完美契合冷启动 ≤ 1.5s 与极速记账定位；<br>2. 无跨端框架适配坑，自定义数字键盘、安全区、弱网监听与微信提审最稳妥。 | `uni-app (Vue 3 + TS)`（仅当未来明确要发 H5/App 时选用） |
 | **后端 API 服务** | **Python 3.12 + FastAPI + SQLAlchemy 2.0 (Async) + Pydantic v2 + Alembic** | 1. **与 V2/V3 生态无缝衔接**：官方 Python MCP SDK（支持 Streamable HTTP）及 V3 AI Agent / QQ & 微信机器人插件生态均以 Python 为绝对主力；<br>2. **复用领域服务层**：未来 MCP Server 可直接挂在同一 FastAPI 工程中，复用 `ExpenseService` / `StatService`，零重复开发；<br>3. 自带 Swagger OpenAPI 文档（`/docs`），个人/本科项目开发效率极高。 | `Node.js (TS) + Fastify/NestJS + Prisma`（若更熟悉全栈 TS） |
-| **主数据库** | **PostgreSQL 16** | 1. 支持**部分唯一索引（Partial Unique Index）**，从数据库层彻底解决“软删除 + 同名唯一约束”冲突（MySQL 需额外生成列绕路）；<br>2. 原生 `TIMESTAMPTZ` 时区支持与 `JSONB`（V2 排除预设）；<br>3. 复杂 `NOT EXISTS` 排除聚合与 CTE 查询性能极佳。 | `MySQL 8.0`（若云服务器已有现成实例，文末附兼容注意点） |
-| **缓存/队列（V1）** | **暂不引入 Redis** | V1.0 采用无状态 JWT 鉴权，单用户万级流水在 PG 复合索引下查询耗时 < 10ms，省去额外运维与内存开销（2C2G 服务器轻松运行）。V2/V3 按需引入。 | V2/V3 可选 `Redis 7`（限流、Agent 对话状态缓存） |
-| **部署与网关** | **Docker + Docker Compose + Nginx + HTTPS SSL** | 1. 一键启停 `nginx + api + postgres`，迁移云服务器零成本；<br>2. Nginx 终结 HTTPS（满足微信小程序强制 HTTPS + ICP 备案域名要求），后续直接通过路径 `/mcp` 反代 Streamable HTTP 长连接。 | Caddy（自动续签 SSL 证书） |
+| **主数据库** | **MySQL 8.0 + InnoDB** | 云托管内置实例。生成列与唯一索引约束有效名称，组合外键约束账本归属。金额保持整数分，时间统一采用 UTC `DATETIME(6)`。 | 本地使用同版本 Docker 镜像 |
+| **缓存/队列（V1）** | **暂不引入 Redis** | 采用无状态 JWT 鉴权和 MySQL 复合索引。 | V2/V3 按实际需求评估 |
+| **部署与网关** | **微信云托管 + Docker** | 小程序通过 `wx.cloud.callContainer` 访问服务，FastAPI 通过内网连接 MySQL。 | 开发者工具通过 `wx.request` 联调本机 API |
 
-### 1.2 云服务器部署拓扑
+### 1.2 微信云托管部署拓扑
 
 ```mermaid
 flowchart LR
-    WX["微信小程序\n(正式版)"] -->|HTTPS /api/v1/*| NGINX["Nginx 反向代理\n(ICP 备案域名 + SSL)"]
-    BOT["V3: 云端 AI Agent\n+ 微信/QQ 机器人插件"] -->|V2/V3: HTTPS /mcp\nStreamable HTTP| NGINX
-
-    subgraph ECS["单台云服务器 (Docker Compose · 2C2G 起步)"]
-        NGINX --> API["FastAPI 应用容器\nREST API + V2 MCP Server"]
-        API --> PG[("PostgreSQL 16 容器\n数据卷持久化 + 每日 pg_dump")]
-    end
+    WX["微信小程序"] -->|wx.cloud.callContainer| API["微信云托管 FastAPI 容器"]
+    API -->|内网连接| DB[("MySQL 8.0")]
 ```
 
 ### 1.3 后端目录结构
@@ -50,7 +45,7 @@ backend/
 │   ├── schemas/        # 请求与响应模型
 │   └── services/       # 用例、幂等、编辑版本检测与统计口径
 ├── alembic/            # V1 基线与账本迁移
-├── tests/              # 协议、单元和 PostgreSQL 集成测试
+├── tests/              # 协议、单元和 MySQL 集成测试
 ├── pyproject.toml
 └── compose.cloud.yaml
 ```
@@ -61,7 +56,7 @@ backend/
 
 ## 二、数据库设计与核心查询规范
 
-> 新库使用 Alembic 创建。[schema.sql](schema.sql) 和 [PATCH 去重表补丁](expense_patch_requests.sql) 是旧 V1 基线参照。
+> MySQL 新库可使用 Alembic 或执行同一份 [建表 SQL](../backend/alembic/versions/1000_mysql_baseline.sql)。[旧 schema](schema.sql) 和 [PATCH 去重表补丁](expense_patch_requests.sql) 供查阅 PostgreSQL 历史。
 
 ### 2.1 表清单与启用阶段
 
@@ -76,61 +71,12 @@ backend/
 | `tags` | 用户细分标签 | V1.0 | 维护 `usage_count` 与 `last_used_at`，软删除不破坏历史关联 |
 | `expenses` | 支出账单主表 | V1.0 | `amount_cents` 整型分存储；`client_request_id` 唯一索引防重；`source` 区分来源 |
 | `expense_tags` | 账单-标签多对多关联 | V1.0 | 联合主键 + 反向索引 `(tag_id, expense_id)` 加速排除计算 |
-| `filter_presets` | 常用统计排除预设组 | V2.0 | `JSONB` 灵活存储排除组合 |
+| `filter_presets` | 常用统计排除预设组 | V2.0 | `JSON` 灵活存储排除组合 |
 | `api_tokens` | MCP Server 访问令牌（PAT） | V2.0 | 仅存 SHA-256 哈希与展示前缀，支持随时吊销 |
 
 ### 2.2 核心统计 SQL 示例（统一四维筛选 + 多标签排除去重）
 
-本项目最核心的算法是**“排除优先于包含、多标签排除去重不双扣”**。在 `stats_service.py` 中建议按以下 SQL 范式实现（一次扫描即可算清原始总额、已排除总额与净支出）：
-
-```sql
--- 参数示例：
--- :ledger_id = 1
--- :start_date = '2026-11-01', :end_date = '2026-11-30'
--- :category_ids = NULL (或 ARRAY[1, 2])
--- :include_tag_ids = NULL (或 ARRAY[5])
--- :exclude_tag_ids = ARRAY[10, 14]  -- 例如排除 #地铁、#房租
-
-WITH base_expenses AS (
-    -- 第一步：按时间、分类、包含标签筛选出“原始候选账单集合”
-    SELECT
-        e.id,
-        e.category_id,
-        e.amount_cents,
-        e.expense_date,
-        -- 标记该笔账单是否命中任意一个排除标签（天然去重，命中 2 个排除标签也只算 1 次）
-        EXISTS (
-            SELECT 1
-            FROM expense_tags et_ex
-            WHERE et_ex.expense_id = e.id
-              AND :exclude_tag_ids IS NOT NULL
-              AND et_ex.tag_id = ANY(:exclude_tag_ids)
-        ) AS is_excluded
-    FROM expenses e
-    WHERE e.ledger_id = :ledger_id
-      AND e.deleted_at IS NULL
-      AND e.expense_date BETWEEN :start_date AND :end_date
-      AND (:category_ids IS NULL OR e.category_id = ANY(:category_ids))
-      AND (
-          :include_tag_ids IS NULL
-          OR EXISTS (
-              SELECT 1
-              FROM expense_tags et_in
-              WHERE et_in.expense_id = e.id
-                AND et_in.tag_id = ANY(:include_tag_ids)
-          )
-      )
-)
--- 第二步：单次聚合同时输出原始总支出、已排除总额、排除后净支出
-SELECT
-    COALESCE(SUM(amount_cents), 0)                                     AS raw_total_cents,
-    COALESCE(SUM(amount_cents) FILTER (WHERE is_excluded), 0)          AS excluded_total_cents,
-    COALESCE(SUM(amount_cents) FILTER (WHERE NOT is_excluded), 0)      AS net_total_cents,
-    COUNT(*) FILTER (WHERE NOT is_excluded)                            AS net_count
-FROM base_expenses;
-```
-
-> **MySQL 8.0 迁移提示**：如后续改用 MySQL 8.0，需将部分唯一索引改为“生成列 + 联合唯一索引”（如 `active_flag TINYINT GENERATED ALWAYS AS (IF(deleted_at IS NULL, 1, NULL)) STORED`），并将 `FILTER (WHERE ...)` 改写为 `SUM(CASE WHEN ... THEN amount_cents ELSE 0 END)`。
+本项目最核心的算法是**“排除优先于包含、多标签排除去重不双扣”**。实现位于 `app/repositories/statistics.py`。查询先按账本、日期、分类和包含标签取得候选账单，每笔候选账单通过 `EXISTS` 标记是否命中任一排除标签。随后用 `SUM(CASE WHEN …)` 聚合排除金额，避免同一笔包含多个排除标签的账单被重复扣除。日期、分类、标签及成员分组在数据库聚合，应用按日期补零并生成稳定的排名。
 
 ---
 
@@ -138,7 +84,7 @@ FROM base_expenses;
 
 ### 3.1 全局协议约定
 
-- **Base URL**：`https://<your-domain>/api/v1`
+- **接口前缀**：`/api/v1`，云托管请求使用同一前缀
 - **数据格式**：请求与响应统一使用 `Content-Type: application/json; charset=utf-8`
 - **认证方式**：除登录接口外，均在请求头携带：
   ```http
@@ -538,7 +484,7 @@ FROM base_expenses;
 
 ## 五、研发推进建议（V1.0 落地顺序）
 
-1. **Step 1（后端基座）**：按 [部署指南](backend-deployment.md) 使用 Alembic 初始化 PostgreSQL，搭建 FastAPI 工程并完成登录、分类、标签、账单、日历与统计接口（含单测覆盖多标签排除去重逻辑）。
+1. **Step 1（后端基座）**：按 [部署指南](backend-deployment.md) 使用 Alembic 初始化 MySQL，搭建 FastAPI 工程并完成登录、分类、标签、账单、日历与统计接口（含单测覆盖多标签排除去重逻辑）。
 2. **Step 2（微信小程序端）**：先完成核心三屏（今日记账工作台、历史日历与补记、周/月统计与排除筛选）及离线队列、自定义数字键盘。
 3. **Step 3（云服务器联调与微信提审）**：云服务器部署 Docker Compose + Nginx HTTPS 合法域名，真机联调弱网与跨日场景后提交微信小程序审核发布。
 4. **Step 4（V2/V3 扩展）**：小程序稳定运行后，在同仓库 `app/mcp/` 下增加 Streamable HTTP MCP Server，再对接云端 AI Agent 与微信/QQ 机器人插件。

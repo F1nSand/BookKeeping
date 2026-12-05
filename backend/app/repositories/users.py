@@ -2,6 +2,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ApiError
+from app.db.mysql import execute_dml, insert_unique, utc_datetime
 from app.schemas.user import UserProfile, UserUpdate
 
 
@@ -17,7 +18,7 @@ async def get_profile(db: AsyncSession, user_id: int) -> UserProfile:
     row = result.mappings().one_or_none()
     if row is None:
         raise ApiError(401, 40101, "登录账号不可用")
-    return UserProfile.model_validate(row)
+    return UserProfile.model_validate({**row, "created_at": utc_datetime(row["created_at"])})
 
 
 async def update_profile(db: AsyncSession, user_id: int, update: UserUpdate) -> UserProfile:
@@ -25,29 +26,33 @@ async def update_profile(db: AsyncSession, user_id: int, update: UserUpdate) -> 
     if not changes:
         return await get_profile(db, user_id)
 
-    result = await db.execute(
+    await db.execute(
         text("""
             UPDATE users
             SET nickname = COALESCE(:nickname, nickname),
                 avatar_url = COALESCE(:avatar_url, avatar_url),
                 timezone = COALESCE(:timezone, timezone)
             WHERE id = :user_id AND deleted_at IS NULL
-            RETURNING id, nickname, avatar_url, timezone, created_at
         """),
         {"user_id": user_id, **dict.fromkeys(("nickname", "avatar_url", "timezone")), **changes},
     )
-    row = result.mappings().one_or_none()
-    if row is None:
-        raise ApiError(401, 40101, "登录账号不可用")
-    return UserProfile.model_validate(row)
+    return await get_profile(db, user_id)
+
 
 async def create_login_user(db: AsyncSession, openid: str, unionid: str | None):
-    result = await db.execute(text("""
-        INSERT INTO users (wx_openid, wx_unionid)
-        VALUES (:openid, :unionid) ON CONFLICT (wx_openid) DO NOTHING
-        RETURNING id, nickname, timezone
+    result = await insert_unique(db, text("""
+        INSERT INTO users (wx_openid, wx_unionid) VALUES (:openid, :unionid)
     """), {"openid": openid, "unionid": unionid})
-    return result.mappings().one_or_none()
+    if result is None:
+        return None
+    user_id = result.lastrowid
+    ledger = await execute_dml(db, text("""
+        INSERT INTO ledgers (kind, personal_owner_user_id) VALUES ('personal', :user_id)
+    """), {"user_id": user_id})
+    await db.execute(text("""
+        INSERT INTO ledger_members (ledger_id, user_id, role) VALUES (:ledger_id, :user_id, 'admin')
+    """), {"ledger_id": ledger.lastrowid, "user_id": user_id})
+    return await active_login_user(db, openid)
 
 
 async def active_login_user(db: AsyncSession, openid: str):

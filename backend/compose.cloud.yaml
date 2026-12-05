@@ -9,37 +9,14 @@ services:
       CORS_ORIGINS: '${CORS_ORIGINS:-[]}'
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-}
       LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-0}
-      DB_URL: postgresql+psycopg://ledger:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/ledger
+      DB_URL: ${DB_URL:?set the MySQL DB_URL}
       WX_APPID: ${WX_APPID:?set WX_APPID}
       WX_SECRET: ${WX_SECRET:?set WX_SECRET}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
-    depends_on:
-      postgres:
-        condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3).close()"]
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=3).close()"]
       interval: 10s
       timeout: 5s
       retries: 6
-
-  postgres:
-    image: postgres:16
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: ledger
-      POSTGRES_USER: ledger
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
-      TZ: Asia/Shanghai
-    command: ["postgres", "-c", "timezone=Asia/Shanghai"]
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ledger", "-d", "ledger"]
-      interval: 5s
-      timeout: 3s
-      retries: 12
-
-volumes:
-  postgres_data:

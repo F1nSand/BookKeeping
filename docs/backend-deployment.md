@@ -1,71 +1,60 @@
-# 后端部署与 Alembic 升级
+# 后端部署与 MySQL 8.0
 
-后端使用 PostgreSQL 16 和单进程 Uvicorn。默认连接池常驻 4 个连接，最多额外打开 2 个连接。获取连接超时为 3 秒，连接回收时间为 900 秒，普通请求语句超时为 8000 毫秒。Alembic 使用独立连接。
+## 微信云托管
 
-## 新库
+1. 在微信云托管同一个环境开通 MySQL 8.0（8.0.17 或更新版本），选中应用数据库 `booking`。首次安装时确认库内尚未创建项目表。
+2. 打开数据库 SQL 控制台，复制并执行 [MySQL 建表脚本](../backend/alembic/versions/1000_mysql_baseline.sql) 的完整内容。脚本建立外键、账本索引、系统分类和标签模板，并在末尾登记 Alembic 版本。请等待全部语句执行成功，再发布后端。
+3. 在已有的 `quick-bookkeeping` 服务中新建流水线，选择 GitHub 仓库 `F1nSand/BookKeeping` 和待发布分支。目标目录填 `backend`，Dockerfile 相对于该目录为 `Dockerfile`，容器端口设为 `8000`。
+4. 在云托管服务的环境变量中配置以下值，然后启动流水线。数据库地址和端口取控制台提供的内网连接信息。连接串中的用户名或密码如包含 `@`、`#`、`%` 等字符，需要 URL 编码。
 
-从 `backend/` 执行以下命令。Compose 项目名决定数据库数据卷名。首次启动时只有 Alembic 创建业务表和种子数据。
+| 变量 | 值 |
+| --- | --- |
+| `ENV` | `production` |
+| `DB_URL` | `mysql+asyncmy://用户:密码@内网地址:端口/booking?charset=utf8mb4` |
+| `WX_APPID` | 与发布的小程序匹配的 App ID |
+| `WX_SECRET` | 对应小程序的 AppSecret |
+| `JWT_SECRET` | 新生成的随机签名密钥，至少 32 字节 |
 
-```bash
-docker compose -p quick-bookkeeping -f compose.cloud.yaml build api
-docker compose -p quick-bookkeeping -f compose.cloud.yaml up -d --wait postgres
-docker compose -p quick-bookkeeping -f compose.cloud.yaml run --rm api alembic upgrade head
-docker compose -p quick-bookkeeping -f compose.cloud.yaml up -d --wait api
+生成签名密钥可用 `python -c "import secrets; print(secrets.token_urlsafe(32))"`。新库应使用独立的签名密钥，防止其他数据库签发的旧令牌继续使用相同的数字用户 ID。
+
+发布后的存活探针为 `GET /api/v1/health`，就绪探针为 `GET /api/v1/health/ready`，就绪探针检查 MySQL 连通性。完成后用小程序验证登录、记账、编辑、共享账本及统计。小程序默认通过 `wx.cloud.callContainer` 调用 `quick-bookkeeping`。在微信开发者工具中选用本机真实 App ID，仓库项目配置使用占位符。
+
+以下 SQL 可核对建库结果。
+
+```sql
+SELECT VERSION();
+SELECT version_num FROM alembic_version;
+SELECT COUNT(*) AS system_categories FROM categories WHERE is_system;
+SELECT COUNT(*) AS tag_templates FROM system_tag_templates;
 ```
 
-使用离线导入的镜像时跳过构建，在启动 API 时加 `--no-build --pull never`。在 `backend/.env` 配置 `POSTGRES_PASSWORD`、`WX_APPID`、`WX_SECRET` 和至少 32 字节的随机 `JWT_SECRET`。云 Compose 默认启用生产环境，关闭 Swagger/OpenAPI。应用启动校验配置，存活探针 `/api/v1/health` 保持原响应，就绪探针 `/api/v1/health/ready` 检查数据库连接并在失败时返回 503。发布后检查两个探针。
+预期版本号为 `1000_mysql_baseline`，系统分类 9 条，标签模板 17 条。新用户首次登录时会创建个人账本，并复制标签模板。
 
-本地开发从 `backend/` 运行 `docker compose up -d postgres`，复制 `.env.example` 为 `.env` 后执行 `python -m alembic upgrade head`。Windows 使用 `python -m uvicorn app.main:app --loop asyncio:SelectorEventLoop --reload`。如需生成离线 SQL，Windows 先设置 `$env:PYTHONUTF8='1'`，再运行 `python -m alembic upgrade head --sql`。
+## 本地 Docker
 
-## 已有生产库
-
-1. 保留原 Compose 项目名及数据卷。备份数据库并在副本演练。首次账本升级期间停止 API 写入，避免回填与约束校验之间出现数据变动。先构建或导入新镜像。
-2. 旧库没有 Alembic 版本时，核对旧库与 `0001_v1_baseline` 的表、列、索引、约束、触发器和系统种子。可在空白验证库执行 `alembic upgrade 0001_v1_baseline` 生成参照，并与旧库的 `pg_dump --schema-only --no-owner --no-privileges` 对照。若只有 PATCH 去重表缺失，先应用 [原 PATCH 补丁](expense_patch_requests.sql) 后复核。
-3. 核对等价后登记基线并升级。若库已登记版本，从 `alembic current` 确认位置后直接继续升级。
-
-```bash
-docker compose -p quick-bookkeeping -f compose.cloud.yaml stop api
-docker compose -p quick-bookkeeping -f compose.cloud.yaml run --rm api alembic stamp 0001_v1_baseline
-docker compose -p quick-bookkeeping -f compose.cloud.yaml run --rm api alembic upgrade head
-docker compose -p quick-bookkeeping -f compose.cloud.yaml run --rm api alembic current
-docker compose -p quick-bookkeeping -f compose.cloud.yaml up -d --wait api
-```
-
-修订依次创建基线、增加 PATCH 去重时间戳、扩展账本表和列、回填个人账本、验证并收紧约束，最后新增共享账本邀请表（`0006_ledger_invites`）。回填保留资源主键、关联、软删除和幂等键，也保留账单原有的更新时间。历史 PATCH 键的 `created_at` 代表迁移时间，之后新增的键记录真实插入时间。键保留至账单物理删除。遇到历史跨用户关联时回填会中止，应从副本查明归属后重试。
-
-## 回滚
-
-开放共享账本后，回滚镜像须使用已经按 `ledger_id` 隔离数据的版本。回滚到上一个账本底座版本时，共享数据和邀请保留在升级后的数据库中，等恢复新版后继续使用。回滚应用时停止新版 API，用升级前保存的镜像标签重新启动旧 API，并保留升级后的数据库和数据卷。旧列、旧索引和兼容触发器使旧镜像注册及写入的数据具有个人账本归属。修复后可重新启动新版并执行幂等的 `alembic upgrade head`。如果要撤销数据库结构，使用升级前备份并考虑恢复点之后的写入。Nginx 应对邀请预览与加入路径关闭访问日志或脱敏，因为路径包含邀请码。
-
-## 反向代理和日志
-
-Nginx 终结 HTTPS，云 Compose 将应用端口绑定到主机回环地址。网关应覆盖客户端的转发头并只传递可信的真实来源。在实际部署中确认 Uvicorn 看到的直连代理地址后，通过 `FORWARDED_ALLOW_IPS` 配置该地址或明确的网段，再将 `LOGIN_RATE_LIMIT` 设置为每 IP 每分钟允许的请求数。默认 `0` 关闭登录限流。触发限制时返回 HTTP 429 和业务码 `42901`。应用将校验后的 `X-Request-ID` 写入 JSON 响应和结构化日志。日志记录路由模板和堆栈位置。
-
-## 测试
+在 `backend/` 执行以下命令。
 
 ```powershell
-python -m pip install -e '.[dev]'
-python -m pytest tests/unit -q
-$env:TEST_DB_URL='postgresql://ledger:ledger_local@127.0.0.1:5432/ledger'
-python -m pytest tests/integration -q
-python -m ruff check .
-python -m mypy app
+docker compose up -d --wait mysql
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+.\.venv\Scripts\python.exe -m pip install -e '.[dev]'
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
-集成测试使用独立 schema，要求专用 PostgreSQL 库的账号可创建、删除测试 schema。批同步用 SAVEPOINT 隔离业务失败，已成功项统一提交。连接中断时，小程序使用原有请求键重试。
+首次安装前可按 README 建立虚拟环境。已有 `.env` 时只替换 `DB_URL`，本机连接串见 `.env.example`。Docker 将 MySQL 映射到 `127.0.0.1:13306`，使用独立的 `mysql_data` 卷。使用旧项目目录时，Compose 可能提示保留的 PostgreSQL 容器是孤立容器。用 `docker compose up -d mysql` 启动，保留该容器和卷。旧 PostgreSQL 数据和 MySQL 数据各自保存在原来的卷和新卷中。
 
-新修订使用 `python -m alembic revision -m "描述"` 创建。迁移脚本负责完整 DDL，应用的 Core 元数据只声明查询所需的表结构。
+小程序在开发者工具中联调本机服务时，将 `miniprogram/src/config.ts` 的 `API_TRANSPORT.mode` 设为 `local`。云托管版应使用 `cloud`。两者分别保存本地数据，旧数据库的缓存及离线记录保留在原有存储分区。
 
-## 本次验收记录
+## 版本与验证
 
-2026-12-01 在隔离的 PostgreSQL 16 上验证新库迁移、旧库登记与回填、跨账本约束、共享成员退出、并发编辑版本冲突以及 V1 接口。另用重构前的应用源码演练了新版创建、回退版读取并修改、新版恢复后识别旧请求键。Python 3.12.14 镜像构建成功，迁移到 `0005_ledger_constraints`，存活和就绪探针均返回 200。原有 22 个 OpenAPI 操作及引用的模型精确匹配重构前快照。最终代码在 Python 3.12.14 与 PostgreSQL 16.15 上通过 22 项测试，其中单元测试与 PostgreSQL 集成测试各 11 项。Ruff 检查通过，mypy 检查了 48 个源文件，未发现问题。
+MySQL 基线和手工建表使用同一份 SQL。手工完成建表后，后续运行 `python -m alembic upgrade head` 会从已记录的版本继续。MySQL DDL 会隐式提交。首次安装中断时，先核对已完成的语句；新建环境可改用另一空库重新安装。正式库应备份后再升级，应用回退应使用与目标数据库架构匹配的镜像。历史 PostgreSQL 脚本见 Git 历史及 `docs/`，此版本使用独立的新库。
 
-本地分页对照使用 20,000 笔合成账单，每笔 5 个标签，PG16 执行 `EXPLAIN (ANALYZE, BUFFERS)`，比较相同账本条件下原查询形状和新版查询。数字为预热后的单机采样。
+```powershell
+$env:TEST_DB_URL = 'mysql+pymysql://root:ledger_root_local@127.0.0.1:13306'
+.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m mypy app
+```
 
-| 场景 | 原查询执行时间 | 新查询执行时间 | 共享缓冲区命中数 |
-| --- | ---: | ---: | ---: |
-| 空月份 | 0.057 ms | 0.044 ms | 2 → 2 |
-| 典型月份首页 | 11.817 ms | 1.636 ms | 986 → 296 |
-| 全年深分页（第 350 页） | 272.386 ms | 13.385 ms | 71,551 → 547 |
-
-另对比了 50 和 200 条每页的相关标签聚合与批量标签聚合，结果记录一致。本次保留页内相关聚合。50 条时分别为 1.755 和 1.720 ms，缓冲区命中 296 和 846。200 条时分别为 3.803 和 3.533 ms，缓冲区命中 900 和 3,096。
+集成测试账号需要能创建并清理独立的 `test_ledger_*` 数据库。测试连接串只用于本机 Docker。生产后端运行账号应使用云数据库分配的应用账号，数据库密码和微信凭证仅在服务端配置。

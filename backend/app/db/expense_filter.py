@@ -38,6 +38,7 @@ class ExpenseFilter:
 
 def tag_match(ids: list[int]) -> ColumnElement[bool]:
     return select(1).where(
+        expense_tags.c.ledger_id == expenses.c.ledger_id,
         expense_tags.c.expense_id == expenses.c.id,
         expense_tags.c.tag_id.in_(ids),
     ).correlate(expenses).exists()
