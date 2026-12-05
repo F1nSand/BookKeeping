@@ -15,6 +15,20 @@ WECHAT_SESSION_URL = "https://api.weixin.qq.com/sns/jscode2session"
 logger = logging.getLogger(__name__)
 
 
+def _connection_causes(error: httpx.ConnectError) -> list[dict[str, str | int]]:
+    causes: list[dict[str, str | int]] = []
+    cause = error.__cause__
+    while cause is not None and len(causes) < 6:
+        details: dict[str, str | int] = {"type": type(cause).__name__}
+        for field in ("errno", "winerror", "verify_code"):
+            value = getattr(cause, field, None)
+            if isinstance(value, int):
+                details[field] = value
+        causes.append(details)
+        cause = cause.__cause__
+    return causes
+
+
 class WeChatSession(BaseModel):
     openid: str | None = Field(default=None, min_length=1, max_length=64)
     unionid: str | None = Field(default=None, min_length=1, max_length=64)
@@ -43,6 +57,7 @@ async def exchange_code(code: str, settings: Settings, client: httpx.AsyncClient
             "request_id": request_id(),
             "wechat_error_type": type(error).__name__,
             "wechat_http_status": error.response.status_code if isinstance(error, httpx.HTTPStatusError) else None,
+            "wechat_connection_causes": _connection_causes(error) if isinstance(error, httpx.ConnectError) else None,
         })
         raise ApiError(500, 50000, "微信登录服务暂不可用") from error
 
