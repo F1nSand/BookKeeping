@@ -1,3 +1,4 @@
+import socket
 import unittest
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -11,12 +12,20 @@ from app.core.config import Settings, get_settings
 from app.core.security import issue_access_token
 from app.db.session import get_db_session
 from app.main import create_app
+from app.services.auth_service import _connection_causes
 
 TEST_KEY = "unit-test-signing-key-with-32-bytes"
 USER = {
     "id": 42, "nickname": "", "timezone": "Asia/Shanghai", "avatar_url": "",
     "created_at": datetime(2026, 11, 30, tzinfo=UTC),
 }
+
+
+def test_connection_causes_exclude_sensitive_error_text():
+    dns_error = socket.gaierror(-2, "sensitive diagnostic text")
+    error = httpx.ConnectError("sensitive request URL")
+    error.__cause__ = dns_error
+    assert _connection_causes(error) == [{"type": "gaierror", "errno": -2}]
 
 
 class AuthApiTests(unittest.IsolatedAsyncioTestCase):

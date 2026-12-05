@@ -9,6 +9,7 @@ class JsonFormatter(logging.Formatter):
         for field in (
             "request_id", "method", "path", "status", "latency_ms", "user_id",
             "wechat_error_type", "wechat_http_status", "wechat_errcode",
+            "wechat_connection_causes",
         ):
             if hasattr(record, field):
                 entry[field] = getattr(record, field)
