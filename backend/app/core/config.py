@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     docs_enabled: bool | None = None
     cors_origins: list[str] = Field(default_factory=list)
     db_url: SecretStr | None = None
+    db_ssl_mode: Literal["disabled", "required", "verify_ca", "verify_identity"] = "disabled"
+    db_ssl_ca: str = ""
     wx_appid: str = ""
     wx_secret: SecretStr | None = None
     jwt_secret: SecretStr | None = None
