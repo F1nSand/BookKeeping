@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     statement_timeout_ms: int = Field(default=8000, gt=0)
     forwarded_allow_ips: str = ""
     login_rate_limit: int = Field(default=0, ge=0)
+    mcp_enabled: bool = True
+    mcp_allow_delete: bool = False
+    mcp_rate_limit: int = Field(default=60, ge=0)
+    mcp_public_url: str = ""
+    mcp_allowed_hosts: list[str] = Field(default_factory=list)
 
     def validate_startup(self) -> None:
         if self.db_url:

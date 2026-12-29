@@ -3,12 +3,21 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.deps import Database
-from app.api.v1 import auth, calendar, catalog, expenses, ledgers, statistics
+from app.api.v1 import (
+    api_tokens,
+    auth,
+    calendar,
+    catalog,
+    expenses,
+    ledgers,
+    statistics,
+)
 from app.core.exceptions import ApiError
 from app.schemas.common import ApiResponse
 
 router = APIRouter(prefix="/api/v1")
 router.include_router(auth.router)
+router.include_router(api_tokens.router)
 router.include_router(catalog.router)
 router.include_router(expenses.router)
 router.include_router(calendar.router)

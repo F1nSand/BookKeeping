@@ -37,6 +37,7 @@ MySQL 8.0.17+ (UTC, utf8mb4_0900_bin)
 │   │   │   └── v1/
 │   │   │       ├── router.py      # 聚合 /api/v1 路由与 /health, /health/ready
 │   │   │       ├── auth.py        # /auth/wx-login, /users/me
+│   │   │       ├── api_tokens.py  # /api-tokens (PAT 创建/列表/切换默认账本/吊销，仅限微信 JWT)
 │   │   │       ├── catalog.py     # 个人账本 /categories, /tags
 │   │   │       ├── expenses.py    # 个人账本 /expenses*
 │   │   │       ├── calendar.py    # 个人账本 /calendar/month
@@ -60,6 +61,8 @@ MySQL 8.0.17+ (UTC, utf8mb4_0900_bin)
 │   │   │   ├── mysql.py           # utc_datetime(), mysql_errno(), insert_unique() (处理 1062)
 │   │   │   ├── tables.py          # SQLAlchemy Core Table 定义（expenses, expense_tags）
 │   │   │   └── expense_filter.py  # ExpenseFilter 四维筛选与 tag_match EXISTS 子查询
+│   │   ├── mcp/                   # Streamable HTTP MCP Server (/mcp): auth, context, helpers, tools, server
+│   │   ├── cli/                   # 运维 CLI (python -m app.cli.tokens)
 │   │   ├── schemas/               # Pydantic v2 请求/响应模型
 │   │   ├── services/              # 业务逻辑与权限规则
 │   │   └── repositories/          # SQL 查询与写入
@@ -67,7 +70,8 @@ MySQL 8.0.17+ (UTC, utf8mb4_0900_bin)
 │   │   ├── env.py                 # 将 DB_URL 转为 mysql+pymysql 执行迁移
 │   │   └── versions/
 │   │       ├── 1000_mysql_baseline.py
-│   │       └── 1000_mysql_baseline.sql  # 唯一权威建表与种子脚本（手工建库复用此文件）
+│   │       ├── 1000_mysql_baseline.sql  # 唯一权威建表与种子脚本（手工建库复用此文件）
+│   │       └── 1001_api_token_default_ledger.py  # api_tokens 增加 default_ledger_id 列
 │   ├── tests/
 │   │   ├── fixtures/openapi-v1.json     # V1 API 契约基线
 │   │   ├── unit/                        # 无 DB 单元测试
@@ -86,8 +90,8 @@ MySQL 8.0.17+ (UTC, utf8mb4_0900_bin)
 │       │   ├── navigation/        # TabBar PNG 图标
 │       │   └── visuals/           # 5 张 JPG 视觉背景/空态图（未提交改动替换了旧 PNG）
 │       ├── components/            # ledger-switcher, export-sheet
-│       ├── pages/                 # today, statistics, profile, ledgers, join
-│       └── services/              # api, session, cache, ledgers, ledger, catalog, history, export-pdf, export-templates
+│       ├── pages/                 # today, statistics, profile, ledgers, join, tokens
+│       └── services/              # api, session, cache, ledgers, ledger, catalog, history, tokens, export-pdf, export-templates
 ├── docs/                          # PRD、技术方案、部署文档、共享账本说明、历史 SQL 与计划
 ├── project.config.json            # 根目录微信开发者工具占位配置（实际应导入 miniprogram/）
 └── README.md

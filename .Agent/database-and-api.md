@@ -1,6 +1,6 @@
 # 数据库与 REST API 规范
 
-## 1. MySQL 8.0 数据模型（基线：`1000_mysql_baseline`）
+## 1. MySQL 8.0 数据模型（基线：`1000_mysql_baseline`，当前 head：`1001_api_token_default_ledger`）
 
 字符集 `utf8mb4`，排序规则 `utf8mb4_0900_bin`，所有 `DATETIME(6)` 均为 UTC。
 
@@ -18,7 +18,7 @@
 | `expense_patch_requests` | 在用 | 编辑幂等去重表（PK `(ledger_id, client_request_id)`） |
 | `ledger_invites` | 在用 | 共享账本邀请码（`code` UNIQUE、`expires_at`、`max_uses`、`used_count`、`revoked_at`；签发者退出/被移出/降权时自动撤销其签发邀请） |
 | `filter_presets` | **预留未启用** | 筛选预设（JSON `filter_config`），当前无 API 暴露 |
-| `api_tokens` | **预留未启用** | V2/MCP 个人 API Token 表（`token_hash` UNIQUE、`scopes`），当前无 API 暴露 |
+| `api_tokens` | **在用** | MCP 个人访问密钥 PAT 表（`token_prefix`、`token_hash` UNIQUE、`scopes` ∈ `read`/`read,write`、`default_ledger_id` 可空默认账本、`expires_at`、`last_used_at`、`revoked_at`） |
 
 ### 关键查询/统计口径
 - **归属日期 `expense_date`**：按账本时区由 `expense_time` 换算；创建/更新同时传时若不一致返回 `400 / 40001`。修改共享账本时区**不重算**历史 `expense_date`。
@@ -60,6 +60,16 @@
 | `POST /auth/wx-login` | 无（受 `LOGIN_RATE_LIMIT`） | 传 `{ code }`（1..256），首次登录创建账号+个人账本+17 个默认标签，返回 `access_token`（7天）、`is_new_user`、`user` |
 | `GET /users/me` | Bearer | 返回 `UserProfile` |
 | `PATCH /users/me` | Bearer | 更新 `nickname`(≤64)、`avatar_url`(HttpUrl 或空串, ≤512)、`timezone`(IANA) |
+| `GET /api-tokens` | Bearer (仅微信 JWT) | 列出当前用户 PAT（不含明文/hash）及 `mcp_endpoint`，`Cache-Control: no-store` |
+| `POST /api-tokens` | Bearer (仅微信 JWT) | `201`，创建 PAT（最多 10 个有效），仅此次返回明文 `qb_pat_...`，支持绑定 `default_ledger_id` |
+| `PATCH /api-tokens/{id}` | Bearer (仅微信 JWT) | 修改名称或随时切换 `default_ledger_id`（可置 `null` 切回智能自动） |
+| `DELETE /api-tokens/{id}` | Bearer (仅微信 JWT) | 软吊销 PAT，立即失效 |
+
+### 3.1.1 MCP Streamable HTTP 入口（`/mcp`）
+- 鉴权：仅接受 `Authorization: Bearer qb_pat_...`（拒绝微信 JWT）；按 `token_id` 限流（`MCP_RATE_LIMIT`，默认 60 次/分）。
+- 协议：官方 `mcp` Python SDK `FastMCP(stateless_http=True, json_response=True)`，兼容 `/mcp` 与 `/mcp/` 无 307 重定向。
+- 默认账本解析：显式 `ledger_id` / `ledger`（支持 `"personal"`） > Token 绑定 `default_ledger_id`（若已退组则报错不静默降级） > 唯一共享账本智能优先 > 个人账本。
+- 工具清单：`list_ledgers`、`get_categories`、`get_tags`、`get_today_expenses`、`query_expenses`、`get_expense_statistics`、`get_monthly_calendar`、`create_expense`、`update_expense`（`delete_expense` / `restore_expense` 仅当 `MCP_ALLOW_DELETE=true` 时注册，默认关闭）。
 
 ### 3.2 账本与邀请管理
 | 方法与路径 | 权限 | 说明 |

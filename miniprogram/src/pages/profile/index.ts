@@ -93,6 +93,10 @@ Page({
     wx.navigateTo({ url: "/pages/join/index" });
   },
 
+  openTokens() {
+    wx.navigateTo({ url: "/pages/tokens/index" });
+  },
+
   openHistory() {
     requestHistoryCalendar();
     wx.switchTab({

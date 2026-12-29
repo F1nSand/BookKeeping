@@ -93,6 +93,20 @@
       </button>
     </view>
 
+    <view class="group-label g-stagger-3">AI 与智能体接入</view>
+    <view class="menu-card g-stagger-3">
+      <button class="entry-link" hover-class="g-press-card" bindtap="openTokens">
+        <view class="entry-icon icon-blue">
+          <text class="ic-char">AI</text>
+        </view>
+        <view class="entry-copy">
+          <text class="entry-name">AI 助手密钥（MCP）</text>
+          <text class="entry-sub">生成访问密钥、绑定默认账本，接入智能体自动记账</text>
+        </view>
+        <text class="entry-chevron">›</text>
+      </button>
+    </view>
+
     <view class="group-label g-stagger-3">服务诊断</view>
     <view class="health-card g-stagger-3">
       <view class="health-top">
