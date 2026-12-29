@@ -7,7 +7,6 @@ from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.principal import Principal
-from app.db.mysql import execute_dml, utc_datetime
 from app.schemas.api_token import ApiTokenItem, ApiTokenScope, ApiTokenStatus
 
 TOKEN_SELECT = """
@@ -40,10 +39,10 @@ def parse_scopes(raw: str) -> list[ApiTokenScope]:
 
 
 def _to_item(row: RowMapping, now: datetime) -> ApiTokenItem:
-    expires_at = utc_datetime(row["expires_at"]) if row["expires_at"] is not None else None
-    last_used_at = utc_datetime(row["last_used_at"]) if row["last_used_at"] is not None else None
-    revoked_at = utc_datetime(row["revoked_at"]) if row["revoked_at"] is not None else None
-    created_at = utc_datetime(row["created_at"])
+    expires_at = row["expires_at"]
+    last_used_at = row["last_used_at"]
+    revoked_at = row["revoked_at"]
+    created_at = row["created_at"]
     status: ApiTokenStatus
     if revoked_at is not None:
         status = "revoked"
@@ -75,7 +74,7 @@ async def count_active(db: AsyncSession, user_id: int) -> int:
     count = await db.scalar(text("""
         SELECT COUNT(*) FROM api_tokens
         WHERE user_id = :user_id AND revoked_at IS NULL
-          AND (expires_at IS NULL OR expires_at > UTC_TIMESTAMP(6))
+          AND (expires_at IS NULL OR expires_at > now())
     """), {"user_id": user_id})
     return int(count or 0)
 
@@ -91,10 +90,9 @@ async def create(
     default_ledger_id: int | None,
     expires_at: datetime | None,
 ) -> ApiTokenItem:
-    naive_expires = expires_at.astimezone(UTC).replace(tzinfo=None) if expires_at is not None else None
-    result = await execute_dml(db, text("""
+    result = await db.scalar(text("""
         INSERT INTO api_tokens (user_id, name, token_prefix, token_hash, scopes, default_ledger_id, expires_at)
-        VALUES (:user_id, :name, :token_prefix, :token_hash, :scopes, :default_ledger_id, :expires_at)
+        VALUES (:user_id, :name, :token_prefix, :token_hash, :scopes, :default_ledger_id, :expires_at) RETURNING id
     """), {
         "user_id": user_id,
         "name": name,
@@ -102,11 +100,11 @@ async def create(
         "token_hash": token_hash,
         "scopes": scopes,
         "default_ledger_id": default_ledger_id,
-        "expires_at": naive_expires,
+        "expires_at": expires_at,
     })
     row = (await db.execute(
         text(TOKEN_SELECT + " WHERE t.id = :id AND t.user_id = :user_id"),
-        {"id": result.lastrowid, "user_id": user_id},
+        {"id": result, "user_id": user_id},
     )).mappings().one()
     return _to_item(row, datetime.now(UTC))
 
@@ -115,7 +113,7 @@ async def list_for_user(db: AsyncSession, user_id: int) -> list[ApiTokenItem]:
     rows = (await db.execute(text(TOKEN_SELECT + """
         WHERE t.user_id = :user_id
         ORDER BY (t.revoked_at IS NOT NULL) ASC,
-                 (t.expires_at IS NOT NULL AND t.expires_at <= UTC_TIMESTAMP(6)) ASC,
+                 (t.expires_at IS NOT NULL AND t.expires_at <= now()) ASC,
                  t.created_at DESC, t.id DESC
     """), {"user_id": user_id})).mappings().all()
     now = datetime.now(UTC)
@@ -123,7 +121,7 @@ async def list_for_user(db: AsyncSession, user_id: int) -> list[ApiTokenItem]:
 
 
 async def get_for_user(db: AsyncSession, user_id: int, token_id: int, *, lock: bool = False) -> ApiTokenItem | None:
-    suffix = " FOR UPDATE" if lock else ""
+    suffix = " FOR UPDATE OF t" if lock else ""
     row = (await db.execute(
         text(TOKEN_SELECT + " WHERE t.id = :token_id AND t.user_id = :user_id" + suffix),
         {"token_id": token_id, "user_id": user_id},
@@ -159,12 +157,13 @@ async def update(
 
 
 async def revoke(db: AsyncSession, user_id: int, token_id: int) -> bool:
-    result = await execute_dml(db, text("""
+    result = await db.scalar(text("""
         UPDATE api_tokens
-        SET revoked_at = COALESCE(revoked_at, UTC_TIMESTAMP(6))
+        SET revoked_at = COALESCE(revoked_at, now())
         WHERE id = :token_id AND user_id = :user_id
+        RETURNING id
     """), {"token_id": token_id, "user_id": user_id})
-    return bool(result.rowcount)
+    return result is not None
 
 
 async def authenticate(db: AsyncSession, token_hash: str) -> AuthenticatedPat | None:
@@ -175,7 +174,7 @@ async def authenticate(db: AsyncSession, token_hash: str) -> AuthenticatedPat | 
         WHERE t.token_hash = :token_hash
           AND u.deleted_at IS NULL
           AND t.revoked_at IS NULL
-          AND (t.expires_at IS NULL OR t.expires_at > UTC_TIMESTAMP(6))
+          AND (t.expires_at IS NULL OR t.expires_at > now())
     """), {"token_hash": token_hash})).mappings().one_or_none()
     if row is None:
         return None
@@ -191,7 +190,7 @@ async def authenticate(db: AsyncSession, token_hash: str) -> AuthenticatedPat | 
 async def touch_last_used(db: AsyncSession, token_id: int) -> None:
     await db.execute(text("""
         UPDATE api_tokens
-        SET last_used_at = UTC_TIMESTAMP(6)
+        SET last_used_at = now()
         WHERE id = :token_id
-          AND (last_used_at IS NULL OR last_used_at < UTC_TIMESTAMP(6) - INTERVAL 5 MINUTE)
+          AND (last_used_at IS NULL OR last_used_at < now() - INTERVAL '5 minutes')
     """), {"token_id": token_id})

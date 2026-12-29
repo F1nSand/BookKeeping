@@ -3,7 +3,7 @@ from uuid import uuid4
 
 import httpx
 
-from .support import MySQLCase
+from .support import PostgresCase
 
 MCP_HEADERS = {
     "Accept": "application/json, text/event-stream",
@@ -11,7 +11,7 @@ MCP_HEADERS = {
 }
 
 
-class ApiTokensAndMcpIntegrationTests(MySQLCase):
+class ApiTokensAndMcpIntegrationTests(PostgresCase):
     def setUp(self):
         super().setUp()
         self.app.state.sessions = self.sessions
@@ -119,6 +119,12 @@ class ApiTokensAndMcpIntegrationTests(MySQLCase):
             self.assertEqual(found["total_count"], 1)
             self.assertEqual(found["items"][0]["id"], created_exp["expense"]["id"])
 
+            for literal in ("%", "_"):
+                matches = await self.mcp_call(pat, "query_expenses", {
+                    "start_date": "2026-12-01", "end_date": "2026-12-31", "keyword": literal,
+                })
+                self.assertEqual(matches["total_count"], 0)
+
             # Nonexistent include tag returns 0 items instead of ignoring filter
             missing_tag = await self.mcp_call(pat, "query_expenses", {
                 "include_tags": ["不存在的标签"],
@@ -157,6 +163,20 @@ class ApiTokensAndMcpIntegrationTests(MySQLCase):
             self.assertEqual(personal_today["ledger"]["id"], personal_id)
             self.assertEqual(personal_today["total_yuan"], "15.00")
 
+            # A recently used PAT must not incur another write on every request.
+            touched = self.sql.execute("SELECT last_used_at FROM api_tokens WHERE id=%s", (created["id"],)).fetchone()
+            self.assertIsNotNone(touched[0])
+            await self.mcp_call(pat, "list_ledgers")
+            self.assertEqual(self.sql.execute(
+                "SELECT last_used_at FROM api_tokens WHERE id=%s", (created["id"],)
+            ).fetchone(), touched)
+            self.sql.execute("UPDATE api_tokens SET last_used_at=now()-interval '6 minutes' WHERE id=%s",
+                             (created["id"],))
+            await self.mcp_call(pat, "list_ledgers")
+            self.assertGreater(self.sql.execute(
+                "SELECT last_used_at FROM api_tokens WHERE id=%s", (created["id"],)
+            ).fetchone()[0], touched[0])
+
             # 10) Read-only PAT cannot create_expense
             ro = (await self.request("POST", "api-tokens", status=201, json={
                 "name": "ReadOnlyBot",
@@ -166,6 +186,13 @@ class ApiTokensAndMcpIntegrationTests(MySQLCase):
             await self.mcp_call(ro["token"], "create_expense", {
                 "amount_yuan": "10", "category_name": "餐饮",
             }, expect_error=True)
+
+            self.sql.execute("UPDATE api_tokens SET expires_at=now()-interval '1 second' WHERE id=%s", (ro["id"],))
+            expired = await self.mcp_client.post(
+                "/mcp", json={"jsonrpc": "2.0", "id": 8, "method": "tools/list", "params": {}},
+                headers={**MCP_HEADERS, "Authorization": f"Bearer {ro['token']}"},
+            )
+            self.assertEqual(expired.status_code, 401)
 
             # 11) Revoking PAT blocks MCP immediately
             await self.request("DELETE", f"api-tokens/{created['id']}")

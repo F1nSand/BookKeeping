@@ -9,7 +9,12 @@ services:
       CORS_ORIGINS: '${CORS_ORIGINS:-[]}'
       FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-}
       LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-0}
-      DB_URL: ${DB_URL:?set the MySQL DB_URL}
+      DB_URL: ${DB_URL:?set the PostgreSQL DB_URL}
+      DB_SSL_MODE: ${DB_SSL_MODE:-verify_identity}
+      DB_SSL_CA: ${DB_SSL_CA:?set the PostgreSQL CA}
+      CONNECT_TIMEOUT: ${CONNECT_TIMEOUT:-5}
+      POOL_SIZE: ${POOL_SIZE:-4}
+      MAX_OVERFLOW: ${MAX_OVERFLOW:-2}
       WX_APPID: ${WX_APPID:?set WX_APPID}
       WX_SECRET: ${WX_SECRET:?set WX_SECRET}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}

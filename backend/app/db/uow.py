@@ -8,7 +8,6 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.principal import LedgerContext, Principal
-from app.db.mysql import mysql_errno
 from app.repositories.ledgers import authorize
 
 
@@ -26,8 +25,8 @@ def ledger_write[**P, T](
                     ledger = await authorize(db, principal, ledger_id, write=True)
                     return await operation(db, ledger, *args, **kwargs)
             except DBAPIError as error:
-                cause: BaseException | None = error
-                while cause is not None and mysql_errno(cause) not in {1205, 1213}:
+                cause: BaseException | None = error.orig
+                while cause is not None and getattr(cause, "sqlstate", None) not in {"40P01", "55P03"}:
                     cause = cause.__cause__ or cause.__context__
                 if cause is None or attempt == 2:
                     raise

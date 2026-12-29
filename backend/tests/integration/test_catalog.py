@@ -1,9 +1,9 @@
 import asyncio
 
-from .support import MySQLCase
+from .support import PostgresCase
 
 
-class CatalogTests(MySQLCase):
+class CatalogTests(PostgresCase):
     def test_categories_preserve_or_reassign_history(self):
         self.runner.run(self.check_categories())
 
@@ -35,7 +35,7 @@ class CatalogTests(MySQLCase):
         listed = (await self.request("GET", "categories"))["data"]["items"]
         self.assertEqual(len(listed), 9)
         rows = self.sql.execute("SELECT id, category_id FROM expenses ORDER BY id").fetchall()
-        self.assertEqual(rows, ((kept, item_id), (moved, self.fallback_id)))
+        self.assertEqual(rows, [(kept, item_id), (moved, self.fallback_id)])
         await self.request("POST", "categories", 201, json={"name": "pets"})
 
     def test_tag_reuse_order_and_history(self):
@@ -76,6 +76,6 @@ class CatalogTests(MySQLCase):
         )
         await self.request("DELETE", f"tags/{tag_id}")
         await self.request("DELETE", f"tags/{other}?remove_from_history=true")
-        self.assertEqual(self.sql.execute("SELECT tag_id FROM expense_tags").fetchall(), ((tag_id,),))
+        self.assertEqual(self.sql.execute("SELECT tag_id FROM expense_tags").fetchall(), [(tag_id,)])
         self.assertEqual((await self.request("GET", "tags"))["data"]["items"], [])
         self.assertEqual(self.sql.execute("SELECT count(*) FROM expenses").fetchone()[0], 1)

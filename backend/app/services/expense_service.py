@@ -6,7 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ApiError
 from app.core.principal import LedgerContext
-from app.db.mysql import utc_datetime
 from app.db.uow import ledger_write
 from app.repositories import expenses_write as expenses
 from app.repositories import tags
@@ -49,14 +48,14 @@ async def _create(db: AsyncSession, ledger: LedgerContext, body: ExpenseCreate) 
     if expense_id is None:
         try:
             _local_date(body.expense_date, body.expense_time, ledger.timezone)
-            category_scope_id = await require_selectable_category(db, ledger.id, body.category_id)
+            await require_selectable_category(db, ledger.id, body.category_id)
         except ApiError:
             expense_id = await expenses.find_request(db, ledger.id, key)
             if expense_id is None:
                 raise
         else:
             expense_id = await expenses.insert_expense(
-                db, ledger.id, ledger.principal.user_id, ledger.principal.source, body, category_scope_id,
+                db, ledger.id, ledger.principal.user_id, ledger.principal.source, body,
             )
             if expense_id is None:
                 expense_id = await expenses.find_request(db, ledger.id, key)
@@ -91,9 +90,8 @@ async def update_expense(
     if prior_id is not None:
         return await _replay_patch(db, ledger, expense_id, prior_id)
 
-    category_scope_id = None
     if body.category_id is not None:
-        category_scope_id = await require_selectable_category(db, ledger.id, body.category_id)
+        await require_selectable_category(db, ledger.id, body.category_id)
     current = await expenses.lock_expense(db, ledger.id, expense_id)
     if request_key:
         prior_id = (
@@ -114,13 +112,12 @@ async def update_expense(
         expense_time = datetime.combine(body.expense_date, local.timetz())
     changes: dict[str, int | str | date] = {}
     if expense_time is not None:
-        changes["expense_time"] = utc_datetime(expense_time).replace(tzinfo=None)
+        changes["expense_time"] = expense_time
         changes["expense_date"] = _local_date(body.expense_date, expense_time, ledger.timezone)
     if body.amount_cents is not None:
         changes["amount_cents"] = body.amount_cents
-    if body.category_id is not None and category_scope_id is not None:
+    if body.category_id is not None:
         changes["category_id"] = body.category_id
-        changes["category_scope_id"] = category_scope_id
     if body.note is not None:
         changes["note"] = body.note
     replace_tags = body.tag_ids is not None or body.tag_names is not None

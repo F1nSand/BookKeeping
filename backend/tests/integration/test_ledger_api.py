@@ -3,10 +3,10 @@ from uuid import uuid4
 
 from app.core.security import issue_access_token
 
-from .support import TEST_KEY, MySQLCase
+from .support import TEST_KEY, PostgresCase
 
 
-class LedgerApiTests(MySQLCase):
+class LedgerApiTests(PostgresCase):
     async def create_ledger(self):
         data = await self.request("POST", "ledgers", json={"name": "家庭"})
         self.assertEqual(data["data"]["role"], "admin")
@@ -52,7 +52,7 @@ class LedgerApiTests(MySQLCase):
         )
         self.assertEqual(rejected["code"], 40302)
         expired = await self.invite(ledger_id)
-        self.sql.execute("UPDATE ledger_invites SET expires_at = now() - INTERVAL 1 SECOND WHERE code = %s", (expired,))
+        self.sql.execute("UPDATE ledger_invites SET expires_at = now() - INTERVAL '1 second' WHERE code = %s", (expired,))
         invalid = await self.request("POST", f"ledger-invites/{expired}/join", 400, user_id=winner)
         self.assertEqual(invalid["code"], 40002)
         replacement = await self.invite(ledger_id)

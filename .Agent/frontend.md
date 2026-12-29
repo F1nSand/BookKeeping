@@ -6,7 +6,7 @@
 - **环境配置**：[config.ts](../miniprogram/src/config.ts)
   - `API_TRANSPORT.mode`：`"cloud"`（默认，走 `wx.cloud.callContainer`）或 `"local"`（走 `wx.request` 访问 `http://127.0.0.1:8000/api/v1`）。
   - `CLOUD_ENV_ID`：`"prod-bk-d2gie9nrs6dcfa622"`；`CLOUD_SERVICE`：`"quick-bookkeeping"`。
-  - `API_STORAGE_NAMESPACE`：按模式与目标地址隔离为 `mysql8:cloud:<env>:<service>` 或 `mysql8:local:<url>`，防止云端与本地缓存/队列串扰。
+  - `API_STORAGE_NAMESPACE`：按模式与目标地址隔离为 `mysql8:cloud:<env>:<service>` 或 `mysql8:local:<url>`，防止云端与本地缓存/队列串扰。前缀是客户端持久化标识，迁移 PostgreSQL 时保持不变，避免丢失离线队列。
 - **启用特性**：`lazyCodeLoading: "requiredComponents"`。
 
 ## 2. 页面与组件清单

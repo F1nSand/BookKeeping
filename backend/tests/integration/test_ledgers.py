@@ -2,7 +2,8 @@ import asyncio
 from datetime import date
 from uuid import uuid4
 
-from pymysql.err import IntegrityError, OperationalError
+from psycopg import IntegrityError
+from psycopg.errors import CheckViolation
 from sqlalchemy import text
 
 from app.core.exceptions import ApiError
@@ -13,15 +14,15 @@ from app.repositories.ledgers import authorize, leave
 from app.schemas.expense import ExpenseCreate, ExpenseUpdate, SharedExpense
 from app.services import expense_service, stats_service
 
-from .support import MySQLCase
+from .support import PostgresCase
 
 
-class LedgerTests(MySQLCase):
+class LedgerTests(PostgresCase):
     def test_shared_isolation_version_and_revocation(self):
         self.runner.run(self.check_shared())
 
     async def check_shared(self):
-        ledger_id = self.sql.execute("INSERT INTO ledgers(kind) VALUES ('shared')").lastrowid
+        ledger_id = self.sql.execute("INSERT INTO ledgers(kind) VALUES ('shared') RETURNING id").fetchone()[0]
         self.sql.execute(
             "INSERT INTO ledger_members(ledger_id, user_id, role) VALUES (%s, %s, 'admin'), (%s, %s, 'member')",
             (ledger_id, self.user_id, ledger_id, self.other_id),
@@ -126,9 +127,9 @@ class LedgerTests(MySQLCase):
                     "INSERT INTO expense_tags (ledger_id, expense_id, tag_id) VALUES (%s, %s, %s)",
                     (scope, other_expense_id, tag["id"]),
                 )
-        with self.assertRaises(OperationalError) as invalid_scope:
+        with self.assertRaises(CheckViolation) as invalid_scope:
             self.expense(category["id"], self.other_id)
-        self.assertEqual(invalid_scope.exception.args[0], 3819)
+        self.assertEqual(invalid_scope.exception.sqlstate, "23514")
 
     def test_same_actor_can_write_two_unrelated_expenses(self):
         self.runner.run(self.check_independent_writes())

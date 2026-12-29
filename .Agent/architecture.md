@@ -13,12 +13,12 @@ FastAPI 后端 (backend/app/, Python 3.12, Uvicorn :8000)
   ├─ API 层 (api/deps.py, api/query_params.py, api/v1/*.py)
   ├─ Service 层 (services/*.py — 业务规则、事务编排、权限校验)
   ├─ Repository 层 (repositories/*.py — SQL / SQLAlchemy Core)
-  └─ DB 层 (db/session.py, db/uow.py, db/tables.py, db/mysql.py, db/expense_filter.py)
+  └─ DB 层 (db/session.py, db/uow.py, db/tables.py, db/expense_filter.py)
                 │
                 ▼
-MySQL 8.0.17+ (UTC, utf8mb4_0900_bin)
-  ├─ 微信云托管: 托管 MySQL 数据库 `booking` (内网 DB_URL)
-  └─ 本地开发: Docker Compose `mysql` (127.0.0.1:13306, database: ledger)
+PostgreSQL 16 (UTC, UTF8)
+  ├─ 微信云托管: 外部 PostgreSQL 数据库 `booking` (verify_identity + CA)
+  └─ 本地开发: Docker Compose `postgres` (127.0.0.1:15432, database: ledger)
 ```
 
 外部依赖：微信登录接口 `https://api.weixin.qq.com/sns/jscode2session`（由 `app.state.wechat_client`，`httpx.AsyncClient(timeout=5.0, trust_env=False)` 调用）。
@@ -56,9 +56,8 @@ MySQL 8.0.17+ (UTC, utf8mb4_0900_bin)
 │   │   │   ├── rate_limit.py      # LoginRateLimiter (进程内 OrderedDict, 60s 窗口, 上限 4096 IP)
 │   │   │   └── security.py        # HS256 JWT 签发与校验 (TTL 7 天 = 604800s)
 │   │   ├── db/
-│   │   │   ├── session.py         # asyncmy 连接池与会话工厂
+│   │   │   ├── session.py         # psycopg 连接池与会话工厂
 │   │   │   ├── uow.py             # @ledger_write 与 ledger_read() 事务/锁/重试边界
-│   │   │   ├── mysql.py           # utc_datetime(), mysql_errno(), insert_unique() (处理 1062)
 │   │   │   ├── tables.py          # SQLAlchemy Core Table 定义（expenses, expense_tags）
 │   │   │   └── expense_filter.py  # ExpenseFilter 四维筛选与 tag_match EXISTS 子查询
 │   │   ├── mcp/                   # Streamable HTTP MCP Server (/mcp): auth, context, helpers, tools, server
@@ -67,17 +66,16 @@ MySQL 8.0.17+ (UTC, utf8mb4_0900_bin)
 │   │   ├── services/              # 业务逻辑与权限规则
 │   │   └── repositories/          # SQL 查询与写入
 │   ├── alembic/
-│   │   ├── env.py                 # 将 DB_URL 转为 mysql+pymysql 执行迁移
+│   │   ├── env.py                 # 将 DB_URL 转为 postgresql+psycopg 执行迁移
 │   │   └── versions/
-│   │       ├── 1000_mysql_baseline.py
-│   │       ├── 1000_mysql_baseline.sql  # 唯一权威建表与种子脚本（手工建库复用此文件）
-│   │       └── 1001_api_token_default_ledger.py  # api_tokens 增加 default_ledger_id 列
+│   │       ├── 2000_pg_baseline.py
+│   │       └── 2000_pg_baseline.sql  # 唯一权威建表与种子脚本（手工建库复用此文件）
 │   ├── tests/
 │   │   ├── fixtures/openapi-v1.json     # V1 API 契约基线
 │   │   ├── unit/                        # 无 DB 单元测试
-│   │   └── integration/                 # 真实 MySQL 集成测试（需 TEST_DB_URL）
+│   │   └── integration/                 # 真实 PostgreSQL 集成测试（需 TEST_DB_URL）
 │   ├── Dockerfile                 # python:3.12-slim, 非 root 用户 65534:65534, 暴露 8000
-│   ├── compose.yaml               # 本地 MySQL 8.0 (127.0.0.1:13306)
+│   ├── compose.yaml               # 本地 PostgreSQL 16 (127.0.0.1:15432)
 │   ├── compose.cloud.yaml         # 容器化生产样例配置
 │   ├── container.config.json      # 微信云托管构建端口配置
 │   ├── pyproject.toml             # 依赖与 pytest/ruff/mypy 配置
@@ -105,10 +103,10 @@ MySQL 8.0.17+ (UTC, utf8mb4_0900_bin)
    - 显式路由（`/api/v1/ledgers/{ledger_id}/...`）调用 `selected_ledger`（读）或传 `ledger_id`（写）。
 3. **读写事务**：
    - **读**：`ledger_read()` 开启事务并将当前连接切为 `REPEATABLE READ`，在同一个快照内执行 `authorize()` 与后续多条查询（如 `today_expenses`、统计概览）。
-   - **写**：`@ledger_write` 使用默认 `READ COMMITTED`，`authorize(..., write=True)` 通过 `FOR SHARE OF u, m` 锁定有效用户与成员行；遇到 MySQL `1205`（锁等待超时）或 `1213`（死锁）时最多重试 3 次（退避 `10ms` / `20ms`）。
+   - **写**：`@ledger_write` 使用默认 `READ COMMITTED`，`authorize(..., write=True)` 通过 `FOR SHARE OF u, m` 锁定有效用户与成员行；遇到 SQLSTATE `55P03`（锁等待超时）或 `40P01`（死锁）时最多尝试 3 次（退避 `10ms` / `20ms`）。
    - **账本名册变更**（改名/时区、签发邀请、加入、改角色、移人、退出）：统一通过 `ledger_roster_locks` 行级 `FOR UPDATE` 串行化，避免与支出表外键检查冲突。
 4. **启动校验 (`Settings.validate_startup`)**：
-   - 若设置 `DB_URL`，驱动必须为 `mysql+asyncmy`。
+   - 若设置 `DB_URL`，驱动必须为 `postgresql+psycopg`。
    - `ENV=production` 时强制要求：`debug=False`、CORS 禁止 `*`、DB/微信/JWT(≥32字节) 必填、`forwarded_allow_ips` 不得为 `/0` 网段；开启 `login_rate_limit` 前必须配置可信代理 IP。
    - 生产环境默认关闭 `/docs`、`/redoc`、`/openapi.json`（除非显式设置 `DOCS_ENABLED=true`）。
    - `DB_URL` 可为空（此时进程仍可启动，`/api/v1/health` 返回 200，`/api/v1/health/ready` 返回 503）。
@@ -116,5 +114,5 @@ MySQL 8.0.17+ (UTC, utf8mb4_0900_bin)
 ## 4. 部署拓扑
 
 - **微信云托管**：以 `backend/` 为构建上下文构建 `Dockerfile`，端口 `8000`；存活探针 `/api/v1/health`，就绪探针 `/api/v1/health/ready`。
-- **数据库初始化**：首次安装空库 `booking` 后手工完整执行 `backend/alembic/versions/1000_mysql_baseline.sql`（末尾自带 `alembic_version` 登记为 `1000_mysql_baseline`）。后续升级再运行 `alembic upgrade head`。
-- **注意**：`1000_mysql_baseline.py` 的 `downgrade()` 直接抛错，基线迁移不可逆。
+- **数据库初始化**：迁移已有数据先执行 `alembic -x skip_seed=1 upgrade head`。仅首次安装空库 `booking` 后手工完整执行 `backend/alembic/versions/2000_pg_baseline.sql`（末尾自带 `alembic_version` 登记为 `2000_pg_baseline`）。后续升级再运行 `alembic upgrade head`。
+- **注意**：`2000_pg_baseline.py` 的 `downgrade()` 直接抛错，基线迁移不可逆。
