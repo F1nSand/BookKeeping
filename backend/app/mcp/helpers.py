@@ -161,7 +161,9 @@ async def resolve_target_ledger(
     ledger_id: int | None = None,
     ledger: str | None = None,
 ) -> LedgerSummary:
-    ledgers = await ledger_service.list_ledgers(db, auth.principal)
+    # End the lookup transaction before the tool opens its authorized read/write transaction.
+    async with db.begin():
+        ledgers = await ledger_service.list_ledgers(db, auth.principal)
     return select_ledger_from_list(ledgers, auth.default_ledger_id, ledger_id=ledger_id, ledger=ledger)
 
 

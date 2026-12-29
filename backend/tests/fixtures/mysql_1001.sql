@@ -181,6 +181,7 @@ CREATE TABLE api_tokens (
     token_prefix VARCHAR(16) NOT NULL,
     token_hash VARCHAR(128) NOT NULL UNIQUE,
     scopes VARCHAR(64) NOT NULL DEFAULT 'read,write',
+    default_ledger_id BIGINT,
     expires_at DATETIME(6),
     last_used_at DATETIME(6),
     revoked_at DATETIME(6),
@@ -210,5 +211,5 @@ INSERT INTO system_tag_templates (name, default_category_id, sort_order) VALUES
 CREATE TABLE alembic_version (
     version_num VARCHAR(32) NOT NULL PRIMARY KEY
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_bin;
-INSERT INTO alembic_version (version_num) VALUES ('1000_mysql_baseline');
+INSERT INTO alembic_version (version_num) VALUES ('1001_api_token_default_ledger');
 COMMIT;

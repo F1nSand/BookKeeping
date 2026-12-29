@@ -4,15 +4,15 @@
 
 > 后端虚拟环境位于 `backend\.venv\`（注意仓库根目录也存在 `.venv\`，操作后端请统一使用 `backend\.venv\Scripts\python.exe`）。
 
-### 1.1 启动本地后端与 MySQL 8.0
+### 1.1 启动本地后端与 PostgreSQL 16
 ```powershell
 cd backend
-docker compose up -d --wait mysql
+docker compose up -d --wait postgres
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 .\.venv\Scripts\python.exe -m alembic upgrade head
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
-- 本地 MySQL：`127.0.0.1:13306`，库名 `ledger`，用户/密码见 `backend/compose.yaml`。
+- 本地 PostgreSQL：`127.0.0.1:15432`，库名 `ledger`，用户/密码见 `backend/compose.yaml`。
 - 探针与文档：`http://127.0.0.1:8000/api/v1/health`、`http://127.0.0.1:8000/docs`。
 - 本地联调小程序时，将 `miniprogram/src/config.ts` 中 `API_TRANSPORT.mode` 改为 `"local"`（提交/发布前记得改回 `"cloud"`）。
 
@@ -23,10 +23,10 @@ cd backend
 .\.venv\Scripts\python.exe -m ruff check .
 .\.venv\Scripts\python.exe -m mypy app
 ```
-运行真实 MySQL 集成测试（需本地 MySQL 运行且账号具备建/删库权限，自动创建并清理 `test_ledger_*` 库）：
+运行真实 PostgreSQL 集成测试（需本地 PostgreSQL 运行且账号具备建/删库权限，自动创建并清理 `test_ledger_*` 库）：
 ```powershell
 cd backend
-$env:TEST_DB_URL = 'mysql+pymysql://root:ledger_root_local@127.0.0.1:13306'
+$env:TEST_DB_URL = 'postgresql://ledger:ledger_local@127.0.0.1:15432/ledger'
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
@@ -34,15 +34,16 @@ $env:TEST_DB_URL = 'mysql+pymysql://root:ledger_root_local@127.0.0.1:13306'
 | 变量 | 必填场景 | 说明 |
 | --- | --- | --- |
 | `ENV` | 始终 | `development` / `test` / `production` |
-| `DB_URL` | 非纯健康检查 | 必须是 `mysql+asyncmy://...`；特殊字符需 URL 编码 |
+| `DB_URL` | 非纯健康检查 | 必须是 `postgresql+psycopg://...`；特殊字符需 URL 编码 |
+| `DB_SSL_MODE` / `DB_SSL_CA` | 生产 | verify_identity 和 CA 路径或 PEM。跨库测试另设 TEST_MYSQL_URL，见部署指南 |
 | `WX_APPID` / `WX_SECRET` | 登录与生产 | 须与小程序 AppID 配对 |
-| `JWT_SECRET` | 登录与生产 | 至少 32 字节随机串；换库需更换防止旧 token 撞 `user_id` |
+| `JWT_SECRET` | 登录与生产 | 至少 32 字节随机串；同一用户库迁移时保持不变，独立环境另设密钥 |
 | `DOCS_ENABLED` | 可选 | 默认生产关闭，非生产开启 |
 | `CORS_ORIGINS` | 可选 | JSON 数组，生产禁 `*` |
 | `FORWARDED_ALLOW_IPS` | 开启限流时 | 可信反代 IP/网段，禁 `/0` |
 | `LOGIN_RATE_LIMIT` | 可选 | 每 IP 每分钟登录上限，默认 `0`（不限） |
 
-## 2. 当前工作树未提交改动清单（2026-12-28）
+## 2. 历史工作树未提交改动清单（2026-12-28）
 
 后续 Agent 在改动或提交前需注意，工作树当前包含一批进行中但尚未提交的改动：
 
@@ -60,8 +61,8 @@ $env:TEST_DB_URL = 'mysql+pymysql://root:ledger_root_local@127.0.0.1:13306'
 ## 3. 文档漂移与已知坑点
 
 1. **已修正的历史文档漂移（2026-12-28）**：
-   - `docs/shared-ledger-api.md` 文末已从旧版 `0006_ledger_invites` 更新为 MySQL 8.0 基线 `1000_mysql_baseline`。
-   - `docs/schema.sql` 与 `docs/expense_patch_requests.sql` 顶部已添加 `[ARCHIVED / SUPERSEDED]` 提示，指向 `backend/alembic/versions/1000_mysql_baseline.sql`。
+   - `docs/shared-ledger-api.md` 文末已从旧版 `0006_ledger_invites` 更新为 PostgreSQL 16 基线 `2000_pg_baseline`。
+   - `docs/schema.sql` 与 `docs/expense_patch_requests.sql` 顶部已添加 `[ARCHIVED / SUPERSEDED]` 提示，指向 `backend/alembic/versions/2000_pg_baseline.sql`。
    - `docs/快速记账助手-技术方案与API设计文档.md` 已将前端选型从拟用的 Vant Weapp / ECharts 更新为实际的原生小程序 + 零依赖 Canvas 2D 导出。
    - `README.md` 已补充共享账本协作与报表导出功能说明。
    - `docs/plans/` 下为带日期的历史计划记录，保留原貌未改写。
@@ -76,4 +77,4 @@ $env:TEST_DB_URL = 'mysql+pymysql://root:ledger_root_local@127.0.0.1:13306'
 6. **大文件维护提醒**：
    - `miniprogram/src/pages/today/index.ts`（1085 行）与 `miniprogram/src/services/export-templates.ts`（828 行）体量较大，增量修改时尽量局部精确编辑，避免整文件重写。
 7. **PRD 中尚未落地的功能**：
-   - `filter_presets`（筛选预设）、`api_tokens`（API Token）、MCP Server / AI Agent 接入在数据库或 PRD 中已预留，但后端 API 与小程序端均未实现。
+   - `filter_presets` 仍为预留表。PAT 与 MCP 已实现，迁移后运行 `test_api_tokens_and_mcp.py`。

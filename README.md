@@ -23,22 +23,22 @@ cd backend
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-docker compose up -d --wait mysql
+docker compose up -d --wait postgres
 .\.venv\Scripts\python.exe -m alembic upgrade head
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
 ```
 
 Swagger UI 位于 `http://127.0.0.1:8000/docs`。可用 `Invoke-RestMethod http://127.0.0.1:8000/api/v1/health` 验证 API 进程，健康检查无需连接数据库。
 
-本地 MySQL 8.0 监听 `127.0.0.1:13306`。旧 PostgreSQL 容器及卷可保持停机，项目使用独立的 MySQL 数据卷。
+本地 PostgreSQL 16 监听 `127.0.0.1:15432`。已有 `backend/.env` 时先对照 `.env.example` 更新 DB_URL 与 TLS 选项。保留旧卷，开发环境使用独立的 `pg16_ledger_data` 卷。
 
 ## 微信云托管部署
 
-在微信云托管选中新建的空 MySQL 8.0 数据库，执行 [建表 SQL](backend/alembic/versions/1000_mysql_baseline.sql)。以后端目录作为构建上下文，使用其中的 Dockerfile，容器端口设为 `8000`。在云托管服务设置数据库内网连接串和微信登录凭证。详细步骤见 [后端部署指南](docs/backend-deployment.md)。
+以 `backend/` 构建，容器端口 8000。生产使用 PostgreSQL 16、`DB_SSL_MODE=verify_identity` 和 `DB_SSL_CA`。新库与 MySQL 迁移库的建库命令不同，见[部署指南](docs/backend-deployment.md)和[迁移方案](docs/plans/mysql-to-postgresql-16.md)。
 
 ## 微信登录与当前用户接口
 
-本地联调时启动 MySQL，并在 `backend/.env` 填写配对的 `WX_APPID`、`WX_SECRET`，以及独立的随机 `JWT_SECRET`（至少 32 字节）。可用 `python -c "import secrets; print(secrets.token_urlsafe(32))"` 生成签名密钥。
+本地联调时启动 PostgreSQL，并在 `backend/.env` 填写配对的 `WX_APPID`、`WX_SECRET`，以及独立的随机 `JWT_SECRET`（至少 32 字节）。可用 `python -c "import secrets; print(secrets.token_urlsafe(32))"` 生成签名密钥。
 
 使用对应小程序的 `wx.login` 获取一次性 code，在 Swagger UI 调用 `POST /api/v1/auth/wx-login`。首次登录会创建账号和默认标签。把返回的 `access_token` 填入 Swagger 的 Authorize 对话框，再调用 `GET /api/v1/users/me` 或 `PATCH /api/v1/users/me`。
 
@@ -48,7 +48,7 @@ Swagger UI 位于 `http://127.0.0.1:8000/docs`。可用 `Invoke-RestMethod http:
 
 登录后，可在 Swagger 调用 `/api/v1/categories` 与 `/api/v1/tags` 查看、新建、修改或软删除分类和标签。同名标签新建会返回已有标签与 `created: false`。删除分类和标签默认保留历史账单关联，可分别通过 `reassign_to_fallback=true` 改归「其他」，或通过 `remove_from_history=true` 移除标签关联。
 
-运行 MySQL 集成测试时，将 `TEST_DB_URL` 设为可创建和清理独立测试数据库的本机 MySQL 连接串，然后在 `backend/` 执行 `python -m pytest tests -q`。具体配置见 [部署指南](docs/backend-deployment.md)。
+运行 PostgreSQL 集成测试时，将 `TEST_DB_URL` 设为可创建和清理独立测试数据库的本机 PostgreSQL 连接串，然后在 `backend/` 执行 `python -m pytest tests -q`。具体配置见 [部署指南](docs/backend-deployment.md)。
 
 ## 账单接口
 
@@ -62,7 +62,7 @@ Swagger 中的 `/api/v1/expenses` 提供今日汇总、筛选分页、新增、�
 2. 小程序默认通过 `wx.cloud.callContainer` 访问云托管。使用开发者工具联调本机后端时，在 `miniprogram/src/config.ts` 将 `API_TRANSPORT.mode` 设为 `local`。
 3. 后端启动后，在「我的」页找到「服务诊断」，点「检查连接」。此操作检查 `/api/v1/health/ready`，会同时验证服务器访问和后端数据库连接。
 
-「今日」页启动时会静默登录，并加载后端的分类、最近标签和当日账单。请确认后端的 `WX_APPID`、`WX_SECRET` 对应该小程序。MySQL 的云端与本机会话、缓存及待同步队列分别保存，历史分区继续保留在设备上。
+「今日」页启动时会静默登录，并加载后端的分类、最近标签和当日账单。请确认后端的 `WX_APPID`、`WX_SECRET` 对应该小程序。小程序的云端与本机会话、缓存及待同步队列分别保存，历史分区继续保留在设备上。
 
 首次联网加载分类后，断网也可以记账。小程序先将请求持久化到本地待同步队列，再更新今日列表。回到前台、网络恢复或点击「重试」会重新提交同一个请求编号。被服务端拒绝的条目可点「恢复草稿」修正后提交。
 

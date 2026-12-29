@@ -20,16 +20,16 @@
 | :--- | :--- | :--- | :--- |
 | **微信小程序端** | **微信原生小程序（TypeScript + WXML/WXSS，内置 TS 编译插件）** + **Canvas 2D 自研导出**（零外部 npm 依赖） | 1. 启动最快、包体积最小，完美契合冷启动 ≤ 1.5s 与极速记账定位；<br>2. 无跨端框架与三方 UI 库包袱，自定义交互、弱网监听、CSS/Canvas 图表与 PDF 1.4 导出完全可控。 | `uni-app (Vue 3 + TS)`（仅当未来明确要发 H5/App 时选用） |
 | **后端 API 服务** | **Python 3.12 + FastAPI + SQLAlchemy 2.0 (Async) + Pydantic v2 + Alembic** | 1. **与 V2/V3 生态无缝衔接**：官方 Python MCP SDK（支持 Streamable HTTP）及 V3 AI Agent / QQ & 微信机器人插件生态均以 Python 为绝对主力；<br>2. **复用领域服务层**：未来 MCP Server 可直接挂在同一 FastAPI 工程中，复用 `ExpenseService` / `StatService`，零重复开发；<br>3. 自带 Swagger OpenAPI 文档（`/docs`），个人/本科项目开发效率极高。 | `Node.js (TS) + Fastify/NestJS + Prisma`（若更熟悉全栈 TS） |
-| **主数据库** | **MySQL 8.0 + InnoDB** | 云托管内置实例。生成列与唯一索引约束有效名称，组合外键约束账本归属。金额保持整数分，时间统一采用 UTC `DATETIME(6)`。 | 本地使用同版本 Docker 镜像 |
-| **缓存/队列（V1）** | **暂不引入 Redis** | 采用无状态 JWT 鉴权和 MySQL 复合索引。 | V2/V3 按实际需求评估 |
-| **部署与网关** | **微信云托管 + Docker** | 小程序通过 `wx.cloud.callContainer` 访问服务，FastAPI 通过内网连接 MySQL。 | 开发者工具通过 `wx.request` 联调本机 API |
+| **主数据库** | **PostgreSQL 16** | 外部实例。部分唯一索引约束有效名称，复合外键与触发器约束账本归属。金额保持整数分，时间统一采用 UTC `TIMESTAMPTZ`。 | 本地使用同版本 Docker 镜像 |
+| **缓存/队列（V1）** | **暂不引入 Redis** | 采用无状态 JWT 鉴权和 PostgreSQL 复合索引。 | V2/V3 按实际需求评估 |
+| **部署与网关** | **微信云托管 + Docker** | 小程序通过 `wx.cloud.callContainer` 访问服务，FastAPI 通过 TLS 校验外部 PostgreSQL。 | 开发者工具通过 `wx.request` 联调本机 API |
 
 ### 1.2 微信云托管部署拓扑
 
 ```mermaid
 flowchart LR
     WX["微信小程序"] -->|wx.cloud.callContainer| API["微信云托管 FastAPI 容器"]
-    API -->|内网连接| DB[("MySQL 8.0")]
+    API -->|TLS| DB[("PostgreSQL 16")]
 ```
 
 ### 1.3 后端目录结构
@@ -45,7 +45,7 @@ backend/
 │   ├── schemas/        # 请求与响应模型
 │   └── services/       # 用例、幂等、编辑版本检测与统计口径
 ├── alembic/            # V1 基线与账本迁移
-├── tests/              # 协议、单元和 MySQL 集成测试
+├── tests/              # 协议、单元和 PostgreSQL 集成测试
 ├── pyproject.toml
 └── compose.cloud.yaml
 ```
@@ -56,7 +56,7 @@ backend/
 
 ## 二、数据库设计与核心查询规范
 
-> MySQL 新库可使用 Alembic 或执行同一份 [建表 SQL](../backend/alembic/versions/1000_mysql_baseline.sql)。[旧 schema](schema.sql) 和 [PATCH 去重表补丁](expense_patch_requests.sql) 供查阅 PostgreSQL 历史。
+> PostgreSQL 新库可使用 Alembic 或执行同一份 [建表 SQL](../backend/alembic/versions/2000_pg_baseline.sql)。[旧 schema](schema.sql) 和 [PATCH 去重表补丁](expense_patch_requests.sql) 供查阅 PostgreSQL 历史。
 
 ### 2.1 表清单与启用阶段
 
@@ -484,7 +484,7 @@ backend/
 
 ## 五、研发推进建议（V1.0 落地顺序）
 
-1. **Step 1（后端基座）**：按 [部署指南](backend-deployment.md) 使用 Alembic 初始化 MySQL，搭建 FastAPI 工程并完成登录、分类、标签、账单、日历与统计接口（含单测覆盖多标签排除去重逻辑）。
+1. **Step 1（后端基座）**：按 [部署指南](backend-deployment.md) 使用 Alembic 初始化 PostgreSQL，搭建 FastAPI 工程并完成登录、分类、标签、账单、日历与统计接口（含单测覆盖多标签排除去重逻辑）。
 2. **Step 2（微信小程序端）**：先完成核心三屏（今日记账工作台、历史日历与补记、周/月统计与排除筛选）及离线队列、自定义数字键盘。
 3. **Step 3（云服务器联调与微信提审）**：云服务器部署 Docker Compose + Nginx HTTPS 合法域名，真机联调弱网与跨日场景后提交微信小程序审核发布。
 4. **Step 4（V2/V3 扩展）**：小程序稳定运行后，在同仓库 `app/mcp/` 下增加 Streamable HTTP MCP Server，再对接云端 AI Agent 与微信/QQ 机器人插件。

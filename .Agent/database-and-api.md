@@ -1,8 +1,8 @@
 # 数据库与 REST API 规范
 
-## 1. MySQL 8.0 数据模型（基线：`1000_mysql_baseline`，当前 head：`1001_api_token_default_ledger`）
+## 1. PostgreSQL 16 数据模型（2000_pg_baseline）
 
-字符集 `utf8mb4`，排序规则 `utf8mb4_0900_bin`，所有 `DATETIME(6)` 均为 UTC。
+UTF8，TIMESTAMPTZ 会话时区 UTC，业务日期为 DATE。
 
 | 表名 | 状态 | 核心作用与关键约束 |
 | --- | --- | --- |
@@ -10,14 +10,14 @@
 | `ledgers` | 在用 | 账本（`kind` ∈ `personal`/`shared`；`CHECK ((kind='personal') = (personal_owner_user_id IS NOT NULL))`） |
 | `ledger_members` | 在用 | 成员关系（PK `(ledger_id, user_id)`、`role` ∈ `admin`/`member`、`left_at` 软退组，重入时更新同行的 `left_at=NULL, role='member'`） |
 | `ledger_roster_locks` | 在用 | 共享账本名册变更互斥锁表（创建共享账本时写入一行，管理操作 `FOR UPDATE`） |
-| `categories` | 在用 | 系统分类（`ledger_id IS NULL, is_system=1`，9 条种子，其中 `id=9「其他」` 为唯一 `is_fallback=1`）+ 账本自定义分类。生成列 `scope_id = COALESCE(ledger_id, 0)`、`active_name`、`active_fallback` 配合唯一索引实现软删友好唯一性 |
+| `categories` | 在用 | 系统分类（`ledger_id IS NULL, is_system=true`，9 条种子，其中 `id=9「其他」` 为唯一 `is_fallback=true`）+ 账本自定义分类。部分唯一索引约束有效名称及兜底分类 |
 | `system_tag_templates` | 在用 | 17 条系统标签模板，新用户首次登录创建个人账本时复制到 `tags`（共享账本不自动复制） |
-| `tags` | 在用 | 账本标签（复合 FK `(default_category_id, category_scope_id) -> categories(id, scope_id)`；`usage_count >= 0`；`active_name` 软删友好唯一） |
-| `expenses` | 在用 | 账单（`amount_cents` CHECK `1..99999999`；`source` ∈ `miniprogram`/`mcp`/`import`；`version >= 1` 乐观锁；`UNIQUE (ledger_id, client_request_id)`；复合 FK 引用 `ledger_members` 与 `categories`） |
+| `tags` | 在用 | 账本标签按账本和 lower(name) 部分唯一，触发器校验默认分类，usage_count 非负 |
+| `expenses` | 在用 | 账单（`amount_cents` CHECK `1..99999999`；`source` ∈ `miniprogram`/`mcp`/`import`；`version >= 1` 乐观锁；`UNIQUE (ledger_id, client_request_id)`；复合外键引用成员，分类由外键和触发器校验） |
 | `expense_tags` | 在用 | 账单-标签多对多（PK `(ledger_id, expense_id, tag_id)`，复合 FK 保证同账本，`expense` 级联删除） |
 | `expense_patch_requests` | 在用 | 编辑幂等去重表（PK `(ledger_id, client_request_id)`） |
 | `ledger_invites` | 在用 | 共享账本邀请码（`code` UNIQUE、`expires_at`、`max_uses`、`used_count`、`revoked_at`；签发者退出/被移出/降权时自动撤销其签发邀请） |
-| `filter_presets` | **预留未启用** | 筛选预设（JSON `filter_config`），当前无 API 暴露 |
+| `filter_presets` | **预留未启用** | 筛选预设（JSONB `filter_config`），当前无 API 暴露 |
 | `api_tokens` | **在用** | MCP 个人访问密钥 PAT 表（`token_prefix`、`token_hash` UNIQUE、`scopes` ∈ `read`/`read,write`、`default_ledger_id` 可空默认账本、`expires_at`、`last_used_at`、`revoked_at`） |
 
 ### 关键查询/统计口径

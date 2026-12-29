@@ -35,7 +35,7 @@ class ExpenseFilter:
         if self.required_tag_id is not None:
             clauses.append(tag_match([self.required_tag_id]))
         if self.keyword and self.keyword.strip():
-            clauses.append(func.locate(func.lower(self.keyword.strip()), func.lower(expenses.c.note)) > 0)
+            clauses.append(func.strpos(func.lower(expenses.c.note), func.lower(self.keyword.strip())) > 0)
         return and_(*clauses)
 
 

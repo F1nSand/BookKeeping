@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     wx_appid: str = ""
     wx_secret: SecretStr | None = None
     jwt_secret: SecretStr | None = None
+    connect_timeout: int = Field(default=5, ge=2, le=120)
     pool_size: int = Field(default=4, ge=1, le=32)
     max_overflow: int = Field(default=2, ge=0, le=32)
     pool_timeout: float = Field(default=3, gt=0)
@@ -39,14 +40,25 @@ class Settings(BaseSettings):
     mcp_public_url: str = ""
     mcp_allowed_hosts: list[str] = Field(default_factory=list)
 
-    def validate_startup(self) -> None:
+    def validate_database(self) -> None:
         if self.db_url:
             try:
                 url = make_url(self.db_url.get_secret_value())
             except (ArgumentError, ValueError):
                 raise RuntimeError("Invalid DB_URL") from None
-            if url.drivername != "mysql+asyncmy":
-                raise RuntimeError("DB_URL must use mysql+asyncmy")
+            if url.drivername != "postgresql+psycopg":
+                raise RuntimeError("DB_URL must use postgresql+psycopg")
+            if set(url.query) - {"application_name"}:
+                raise RuntimeError("Use separate DB settings for TLS and connection options")
+            if self.env == "production" and (not url.host or url.host.startswith("/") or self.db_ssl_mode != "verify_identity"):
+                raise RuntimeError("Production requires a PostgreSQL host and DB_SSL_MODE=verify_identity")
+            if self.db_ssl_mode.startswith("verify") and not self.db_ssl_ca.strip():
+                raise RuntimeError("DB_SSL_CA is required for verification")
+            if self.db_ssl_ca.strip() and not self.db_ssl_mode.startswith("verify"):
+                raise RuntimeError("DB_SSL_CA requires certificate verification")
+
+    def validate_startup(self) -> None:
+        self.validate_database()
         if self.env == "production":
             if self.debug or "*" in self.cors_origins:
                 raise RuntimeError("Production requires debug off and explicit CORS origins")
