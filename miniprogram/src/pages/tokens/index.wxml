@@ -1,0 +1,131 @@
+<view class="g-ambient-wash" />
+<view class="tokens-page">
+  <view class="top-bar">
+    <view>
+      <text class="page-title">AI 助手密钥（MCP）</text>
+      <text class="page-sub">签发独立密钥接入智能体，支持绑定默认账本与随时吊销</text>
+    </view>
+  </view>
+
+  <view wx:if="{{mcpEndpoint}}" class="endpoint-card">
+    <view class="endpoint-copy">
+      <text class="endpoint-label">MCP 接入地址（Streamable HTTP）</text>
+      <text class="endpoint-url" user-select>{{mcpEndpoint}}</text>
+    </view>
+    <button size="mini" class="g-btn g-btn-tonal" hover-class="g-press" bindtap="copyEndpoint">复制</button>
+  </view>
+
+  <view wx:if="{{createdToken}}" class="created-card">
+    <view class="created-head">
+      <text class="created-title">新密钥已生成（仅展示一次）</text>
+      <text class="created-warn">请立即复制保存到智能体配置中，关闭后无法再次查看完整明文。</text>
+    </view>
+    <view class="secret-box">
+      <text class="secret-text" user-select>{{createdToken.token}}</text>
+    </view>
+    <view class="created-actions">
+      <button size="mini" class="g-btn g-btn-primary act-btn" hover-class="g-press" bindtap="copyCreatedToken">复制密钥</button>
+      <button size="mini" class="g-btn g-btn-tonal act-btn" hover-class="g-press" bindtap="copyCreatedConfig">复制 MCP 配置</button>
+    </view>
+    <button size="mini" class="g-btn close-btn" hover-class="g-press" bindtap="dismissCreated">我已保存，关闭提示</button>
+  </view>
+
+  <view class="create-bar">
+    <button class="g-btn g-btn-primary create-toggle" hover-class="g-press" bindtap="toggleCreate">
+      {{createOpen ? '收起创建面板' : '+ 生成新的 AI 密钥'}}
+    </button>
+  </view>
+
+  <view wx:if="{{createOpen}}" class="card g-panel">
+    <text class="card-title">新建 MCP 访问密钥</text>
+
+    <view class="field">
+      <text class="field-label">密钥名称</text>
+      <input class="field-input" value="{{name}}" maxlength="64" placeholder="例如：OpenClaw / Claude / Cursor"
+        bindinput="setName" disabled="{{busy}}" />
+    </view>
+
+    <view class="field">
+      <text class="field-label">访问权限</text>
+      <view class="chip-row">
+        <button size="mini" class="chip {{scopeMode === 'read_write' ? 'chip-active' : ''}}"
+          data-mode="read_write" bindtap="setScopeMode">读写（记账 + 查账）</button>
+        <button size="mini" class="chip {{scopeMode === 'read' ? 'chip-active' : ''}}"
+          data-mode="read" bindtap="setScopeMode">仅只读（查账与统计）</button>
+      </view>
+    </view>
+
+    <view class="field">
+      <text class="field-label">默认记账账本（对话未指定账本时自动记入）</text>
+      <picker mode="selector" range="{{ledgerOptions}}" range-key="label"
+        value="{{selectedLedgerIndex}}" bindchange="pickDefaultLedger">
+        <view class="picker-box">
+          <text class="picker-text">{{ledgerOptions[selectedLedgerIndex].label}}</text>
+          <text class="picker-arrow">▾</text>
+        </view>
+      </picker>
+    </view>
+
+    <view class="field">
+      <text class="field-label">有效期</text>
+      <view class="chip-row">
+        <button wx:for="{{expiryOptions}}" wx:key="days" size="mini"
+          class="chip {{selectedExpiryIndex === index ? 'chip-active' : ''}}"
+          data-index="{{index}}" bindtap="setExpiry">{{item.label}}</button>
+      </view>
+    </view>
+
+    <text wx:if="{{formError}}" class="g-field-error">{{formError}}</text>
+
+    <button class="g-btn g-btn-primary submit-btn" hover-class="g-press"
+      bindtap="submitCreate" loading="{{busy}}" disabled="{{busy}}">生成密钥</button>
+  </view>
+
+  <view wx:if="{{notice}}" class="g-notice g-notice-success gap-top"><text>{{notice}}</text></view>
+  <view wx:if="{{error}}" class="g-notice g-notice-danger gap-top"><text>{{error}}</text></view>
+
+  <view class="section-head">
+    <text class="section-title">已有密钥（{{items.length}}）</text>
+    <text class="section-tip">最多同时保留 10 个有效密钥</text>
+  </view>
+
+  <view wx:if="{{loading && !items.length}}" class="empty-card">
+    <text class="empty-text">正在加载密钥列表...</text>
+  </view>
+
+  <view wx:elif="{{!items.length}}" class="empty-card">
+    <text class="empty-title">还没有 AI 助手密钥</text>
+    <text class="empty-text">点击上方按钮生成密钥，粘贴到支持 MCP 的智能体即可开始一句话记账。</text>
+  </view>
+
+  <view wx:else class="token-list">
+    <view wx:for="{{items}}" wx:key="id" class="token-card {{item.status !== 'active' ? 'token-inactive' : ''}}">
+      <view class="token-top">
+        <view class="token-title-row">
+          <text class="token-name">{{item.name}}</text>
+          <text class="badge badge-scope">{{item.scopeLabel}}</text>
+          <text class="badge badge-{{item.status}}">{{item.statusLabel}}</text>
+        </view>
+        <text class="token-prefix">{{item.token_prefix}}••••</text>
+      </view>
+
+      <view class="token-ledger {{item.defaultLedgerBroken ? 'token-ledger-warn' : ''}}">
+        <text>默认账本：{{item.defaultLedgerLabel}}</text>
+      </view>
+
+      <view class="token-meta">
+        <text>{{item.lastUsedLabel}}</text>
+        <text>{{item.expiresLabel}}</text>
+      </view>
+
+      <view wx:if="{{item.status !== 'revoked'}}" class="token-ops">
+        <picker mode="selector" range="{{ledgerOptions}}" range-key="label"
+          data-id="{{item.id}}" bindchange="changeTokenLedger">
+          <button size="mini" class="g-btn g-btn-tonal op-btn" hover-class="g-press" disabled="{{busy}}">切换默认账本</button>
+        </picker>
+        <button size="mini" class="g-btn g-btn-danger op-btn" hover-class="g-press" disabled="{{busy}}"
+          data-id="{{item.id}}" data-name="{{item.name}}" bindtap="confirmRevoke">吊销</button>
+      </view>
+    </view>
+  </view>
+</view>

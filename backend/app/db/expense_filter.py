@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from datetime import date
 
-from sqlalchemy import and_, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.db.tables import expense_tags, expenses
@@ -16,6 +16,7 @@ class ExpenseFilter:
     exclude_tag_ids: list[int] = field(default_factory=list)
     created_by_user_id: int | None = None
     required_tag_id: int | None = None
+    keyword: str | None = None
 
     def conditions(self, ledger_id: int) -> ColumnElement[bool]:
         clauses = [expenses.c.ledger_id == ledger_id, expenses.c.deleted_at.is_(None)]
@@ -33,6 +34,8 @@ class ExpenseFilter:
             clauses.append(expenses.c.created_by_user_id == self.created_by_user_id)
         if self.required_tag_id is not None:
             clauses.append(tag_match([self.required_tag_id]))
+        if self.keyword and self.keyword.strip():
+            clauses.append(func.locate(func.lower(self.keyword.strip()), func.lower(expenses.c.note)) > 0)
         return and_(*clauses)
 
 

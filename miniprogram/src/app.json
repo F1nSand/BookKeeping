@@ -4,7 +4,8 @@
     "pages/statistics/index",
     "pages/profile/index",
     "pages/ledgers/index",
-    "pages/join/index"
+    "pages/join/index",
+    "pages/tokens/index"
   ],
   "lazyCodeLoading": "requiredComponents",
   "window": {

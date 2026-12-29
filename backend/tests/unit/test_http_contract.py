@@ -19,7 +19,7 @@ class HttpContractTests(unittest.IsolatedAsyncioTestCase):
             {
                 path: item for path, item in spec["paths"].items()
                 if path != "/api/v1/health/ready"
-                and not path.startswith(("/api/v1/ledgers", "/api/v1/ledger-invites/"))
+                and not path.startswith(("/api/v1/ledgers", "/api/v1/ledger-invites/", "/api/v1/api-tokens"))
             },
             before["paths"],
         )
