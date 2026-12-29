@@ -1,0 +1,45 @@
+<view class="ls-wrap">
+  <view class="ls-trigger {{active.kind === 'shared' ? 'ls-shared' : ''}}" role="button" hover-class="g-press" bindtap="openSheet">
+    <view class="ls-dot {{active.kind === 'shared' ? 'ls-dot-shared' : ''}}" />
+    <text class="ls-name">{{active.name || '个人账本'}}</text>
+    <text wx:if="{{active.kind === 'shared'}}" class="ls-badge">{{active.member_count}}人</text>
+    <text class="ls-caret">▾</text>
+  </view>
+
+  <view wx:if="{{open}}" class="ls-overlay {{closing ? 'ls-closing' : ''}}">
+    <view class="ls-backdrop" catchtouchmove="noop" bindtap="closeSheet" />
+    <view class="ls-sheet">
+      <view class="ls-grip" catchtouchmove="noop" />
+      <view class="ls-head" catchtouchmove="noop">
+        <view>
+          <text class="ls-title">切换账本</text>
+          <text class="ls-sub">记账、日历与统计均跟随当前账本</text>
+        </view>
+        <button size="mini" class="g-btn g-btn-text ls-manage-link" hover-class="g-press" bindtap="openManage">管理 ›</button>
+      </view>
+
+      <scroll-view scroll-y class="ls-list">
+        <view wx:for="{{rows}}" wx:key="id" class="ls-item {{item.id === active.id ? 'ls-item-active' : ''}}"
+          role="button" hover-class="g-press-card" data-id="{{item.id}}" bindtap="selectLedger">
+          <view class="ls-item-icon {{item.kind === 'shared' ? 'ls-icon-shared' : 'ls-icon-personal'}}">
+            <text>{{item.kind === 'shared' ? '共' : '个'}}</text>
+          </view>
+          <view class="ls-item-copy">
+            <view class="ls-item-top">
+              <text class="ls-item-name">{{item.name}}</text>
+              <text wx:if="{{item.kind === 'shared'}}" class="ls-role-pill {{item.role === 'admin' ? 'ls-role-admin' : ''}}">{{item.role === 'admin' ? '管理员' : '成员'}}</text>
+              <text wx:if="{{item.pendingCount}}" class="ls-pending-pill">{{item.pendingCount}} 待同步</text>
+            </view>
+            <text class="ls-item-meta">{{item.kind === 'shared' ? (item.member_count + ' 人共享账本') : '个人专属账本'}}</text>
+          </view>
+          <view wx:if="{{item.id === active.id}}" class="ls-check">✓</view>
+        </view>
+      </scroll-view>
+
+      <view class="ls-actions">
+        <button size="mini" class="g-btn g-btn-primary ls-act-btn" hover-class="g-press" bindtap="openCreate">+ 创建共享账本</button>
+        <button size="mini" class="g-btn g-btn-tonal ls-act-btn" hover-class="g-press" bindtap="openJoin">邀请码加入</button>
+      </view>
+    </view>
+  </view>
+</view>

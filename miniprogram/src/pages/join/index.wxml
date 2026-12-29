@@ -1,0 +1,35 @@
+<view class="g-ambient-wash" />
+<view class="join-page g-screen">
+  <view class="join-card">
+    <view class="g-four-bar join-bar" />
+    <text class="join-title">加入共享账本</text>
+    <text class="join-sub">输入管理员分享的邀请码，或通过微信邀请卡片直接加入</text>
+
+    <view class="code-input-row">
+      <input class="code-input" value="{{code}}" maxlength="32" placeholder="输入邀请码" aria-label="共享账本邀请码"
+        bindinput="setCode" bindconfirm="lookupInvite" disabled="{{loading || joining}}" />
+      <button size="mini" class="g-btn" hover-class="g-press" bindtap="lookupInvite"
+        loading="{{loading}}" disabled="{{loading || joining}}">查找</button>
+    </view>
+
+    <text wx:if="{{error}}" class="g-field-error">{{error}}</text>
+  </view>
+
+  <view wx:if="{{preview}}" class="preview-card g-panel">
+    <view class="preview-badge">共享账本邀请</view>
+    <text class="preview-name">{{preview.ledger_name}}</text>
+    <view class="preview-meta">
+      <text>邀请人：{{preview.inviter_nickname || '账本管理员'}}</text>
+      <text> · 当前 {{preview.member_count}} 位成员</text>
+    </view>
+    <text class="preview-expire">邀请有效期至 {{preview.expiresText}}</text>
+
+    <button wx:if="{{preview.already_member}}" class="g-btn g-btn-primary join-cta" hover-class="g-press" bindtap="enterLedger">
+      你已在账本中，立即进入
+    </button>
+    <button wx:else class="g-btn g-btn-primary join-cta" hover-class="g-press"
+      bindtap="confirmJoin" loading="{{joining}}" disabled="{{joining}}">
+      确认加入共享账本
+    </button>
+  </view>
+</view>

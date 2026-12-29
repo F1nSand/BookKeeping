@@ -1,13 +1,116 @@
-<view class="profile md-screen">
-  <view wx:if="{{mode}}" class="md-panel"><include src="./catalog.wxml" /></view>
-  <block wx:else>
-    <view class="profile-title">账本设置</view>
-    <button class="entry-link" hover-class="md-press" bindtap="openHistory"><text>历史账单</text><text>›</text></button>
-    <button class="entry-link" hover-class="md-press" data-mode="categories" bindtap="openCatalog"><text>分类管理</text><text>›</text></button>
-    <button class="entry-link" hover-class="md-press" data-mode="tags" bindtap="openCatalog"><text>标签管理</text><text>›</text></button>
-    <button size="mini" class="md-button health" bindtap="checkConnection" loading="{{checking}}" disabled="{{checking}}">
-      检查服务连接
-    </button>
-    <view wx:if="{{status}}" class="md-notice feedback">{{status}}</view>
-  </block>
+<view class="g-ambient-wash" />
+<view class="profile">
+  <view wx:if="{{mode}}" class="g-view-push"><include src="./catalog.wxml" /></view>
+  <view hidden="{{mode !== ''}}">
+    <view class="profile-hero g-stagger-1">
+      <view class="g-four-bar hero-top-bar" />
+      <image class="profile-banner" src="/assets/visuals/profile-banner.jpg" mode="aspectFill" />
+      <view class="profile-hero-body">
+        <view class="hero-kicker">
+          <view class="kicker-dots">
+            <view class="k-dot k-b" />
+            <view class="k-dot k-r" />
+            <view class="k-dot k-y" />
+            <view class="k-dot k-g" />
+          </view>
+          <text>快速记账助手</text>
+        </view>
+        <text class="hero-title">{{activeLedger.name || '我的账本'}}</text>
+        <text class="hero-desc">{{activeLedger.kind === 'shared' ? ('当前共享账本 · ' + activeLedger.member_count + '人协作') : '个人账本 · 离线优先与云端同步'}}</text>
+      </view>
+    </view>
+
+    <view class="group-label g-stagger-2">多账本与协作</view>
+    <view class="menu-card g-stagger-2">
+      <button class="entry-link" hover-class="g-press-card" bindtap="openLedgers">
+        <view class="entry-icon icon-blue">
+          <text class="ic-char">账</text>
+        </view>
+        <view class="entry-copy">
+          <text class="entry-name">账本与共享管理</text>
+          <text class="entry-sub">切换个人/共享账本、创建群组与管理成员（共 {{ledgerCount}} 个）</text>
+        </view>
+        <text class="entry-chevron">›</text>
+      </button>
+
+      <view class="menu-divider" />
+
+      <button class="entry-link" hover-class="g-press-card" bindtap="openJoin">
+        <view class="entry-icon icon-green">
+          <text class="ic-char">+</text>
+        </view>
+        <view class="entry-copy">
+          <text class="entry-name">邀请码加入共享账本</text>
+          <text class="entry-sub">输入好友分享的邀请码一起记账</text>
+        </view>
+        <text class="entry-chevron">›</text>
+      </button>
+    </view>
+
+    <view class="group-label g-stagger-2">当前账本配置（{{activeLedger.name}}）</view>
+    <view class="menu-card g-stagger-2">
+      <button class="entry-link" hover-class="g-press-card" bindtap="openHistory">
+        <view class="entry-icon icon-blue">
+          <view class="ic-cal">
+            <view class="ic-cal-bar" />
+            <view class="ic-cal-dot" />
+          </view>
+        </view>
+        <view class="entry-copy">
+          <text class="entry-name">历史账单</text>
+          <text class="entry-sub">按月历浏览或补记当前账本历史支出</text>
+        </view>
+        <text class="entry-chevron">›</text>
+      </button>
+
+      <view class="menu-divider" />
+
+      <button class="entry-link" hover-class="g-press-card" data-mode="categories" bindtap="openCatalog">
+        <view class="entry-icon icon-green">
+          <view class="ic-grid">
+            <view class="ic-sq" /><view class="ic-sq" />
+            <view class="ic-sq" /><view class="ic-sq" />
+          </view>
+        </view>
+        <view class="entry-copy">
+          <text class="entry-name">分类管理</text>
+          <text class="entry-sub">{{canManageCatalog ? '自定义支出分类与排序权重' : '查看当前共享账本支出分类（仅管理员可编辑）'}}</text>
+        </view>
+        <text class="entry-chevron">›</text>
+      </button>
+
+      <view class="menu-divider" />
+
+      <button class="entry-link" hover-class="g-press-card" data-mode="tags" bindtap="openCatalog">
+        <view class="entry-icon icon-yellow">
+          <text class="ic-hash">#</text>
+        </view>
+        <view class="entry-copy">
+          <text class="entry-name">标签管理</text>
+          <text class="entry-sub">{{canManageCatalog ? '检索、创建或整理常用标签' : '检索与新建标签（编辑/删除仅管理员可用）'}}</text>
+        </view>
+        <text class="entry-chevron">›</text>
+      </button>
+    </view>
+
+    <view class="group-label g-stagger-3">服务诊断</view>
+    <view class="health-card g-stagger-3">
+      <view class="health-top">
+        <view class="health-info">
+          <view class="health-title-row">
+            <view class="health-dot {{statusKind === 'ok' ? 'dot-ok' : (statusKind === 'err' ? 'dot-err' : '')}}" />
+            <text class="health-title">后端同步服务</text>
+          </view>
+          <text class="health-desc">{{status || '验证 API 服务与网络连通性'}}</text>
+        </view>
+        <button size="mini" class="g-btn {{statusKind === 'ok' ? 'btn-ok' : ''}} health" hover-class="g-press"
+          bindtap="checkConnection" loading="{{checking}}" disabled="{{checking}}">
+          {{checking ? '检测中' : '检查连接'}}
+        </button>
+      </view>
+      <view wx:if="{{status}}" class="g-notice {{statusKind === 'ok' ? 'g-notice-success' : 'g-notice-danger'}} feedback-inline">
+        <text>{{status}}</text>
+      </view>
+    </view>
+  </view>
 </view>

@@ -1,62 +1,92 @@
 <view class="manage-header">
-  <text>{{mode === 'categories' ? '分类管理' : '标签管理'}}</text>
-  <button size="mini" class="md-button" bindtap="closeCatalog" disabled="{{saving}}">返回</button>
+  <view>
+    <text class="manage-title">{{mode === 'categories' ? '分类管理' : '标签管理'}}</text>
+    <text class="manage-sub">{{activeLedger.name}} · {{mode === 'categories' ? '排序值越小越靠前展示' : '支持关键词实时检索标签'}}</text>
+  </view>
+  <button size="mini" class="g-btn" hover-class="g-press" bindtap="closeCatalog" disabled="{{saving}}">← 返回</button>
+</view>
+
+<view wx:if="{{!canManageCatalog}}" class="g-notice feedback">
+  <text>{{mode === 'categories' ? '当前为共享账本普通成员，仅管理员可新增、编辑或删除分类。' : '当前为共享账本普通成员，你可以新建标签；编辑或删除标签需管理员操作。'}}</text>
 </view>
 
 <view class="tools">
-  <input wx:if="{{mode === 'tags'}}" value="{{keyword}}" maxlength="120" bindinput="searchTags" disabled="{{saving}}"
-    placeholder="搜索标签" aria-label="搜索标签" />
-  <button size="mini" class="md-button md-primary" bindtap="newItem" disabled="{{saving}}">
-    {{mode === 'categories' ? '新建分类' : '新建标签'}}
+  <view wx:if="{{mode === 'tags'}}" class="search-wrap">
+    <input value="{{keyword}}" maxlength="120" bindinput="searchTags" disabled="{{saving}}"
+      placeholder="搜索标签名称" placeholder-class="input-ph" aria-label="搜索标签" />
+  </view>
+  <button wx:if="{{mode === 'tags' || canManageCatalog}}" size="mini" class="g-btn g-btn-primary new-item-btn" hover-class="g-press" bindtap="newItem" disabled="{{saving}}">
+    + {{mode === 'categories' ? '新建分类' : '新建标签'}}
   </button>
 </view>
 
-<view wx:if="{{editor}}" class="manage-form">
+<view wx:if="{{editor}}" class="manage-form g-panel">
   <view class="form-title">{{editor.id ? '编辑' : '新建'}}{{mode === 'categories' ? '分类' : '标签'}}</view>
   <view class="form-field">
-    <text>名称</text>
+    <text class="field-k">名称</text>
     <input value="{{editor.name}}" maxlength="{{mode === 'categories' ? 10 : 12}}"
-      placeholder="输入名称" aria-label="名称" bindinput="changeName" disabled="{{saving}}" />
+      placeholder="输入名称" placeholder-class="input-ph" aria-label="名称" bindinput="changeName" disabled="{{saving}}" />
   </view>
   <view wx:if="{{mode === 'categories'}}" class="form-field">
-    <text>排序值</text>
-    <input value="{{editor.sort}}" maxlength="11" placeholder="越小越靠前"
+    <text class="field-k">排序值</text>
+    <input value="{{editor.sort}}" maxlength="11" placeholder="整数，越小越靠前" placeholder-class="input-ph"
       aria-label="排序值，越小越靠前" bindinput="changeSort" disabled="{{saving}}" />
   </view>
-  <text wx:if="{{formError}}" class="md-field-error">{{formError}}</text>
+  <text wx:if="{{formError}}" class="g-field-error">{{formError}}</text>
   <view class="form-actions">
-    <button size="mini" class="md-button" bindtap="cancelEditor" disabled="{{saving}}">取消</button>
-    <button size="mini" class="md-button md-primary" bindtap="saveItem" loading="{{saving}}" disabled="{{saving}}">保存</button>
+    <button size="mini" class="g-btn g-btn-tonal" hover-class="g-press" bindtap="cancelEditor" disabled="{{saving}}">取消</button>
+    <button size="mini" class="g-btn g-btn-primary" hover-class="g-press" bindtap="saveItem" loading="{{saving}}" disabled="{{saving}}">保存</button>
   </view>
 </view>
 
-<view wx:if="{{removing}}" class="manage-form">
+<view wx:if="{{removing}}" class="manage-form remove-form g-panel">
   <view class="form-title">删除{{mode === 'categories' ? '分类' : '标签'}}「{{removing.name}}」</view>
   <view class="remove-description">{{mode === 'categories'
-    ? '默认保留原分类，也可以把关联账单改归「其他」。'
-    : '默认保留历史账单上的标签，也可以移除关联。'}}</view>
-  <text wx:if="{{formError}}" class="md-field-error">{{formError}}</text>
+    ? '默认保留原分类，也可以把关联的历史账单改归「其他」。'
+    : '默认保留历史账单上的标签，也可以一并移除关联。'}}</view>
+  <text wx:if="{{formError}}" class="g-field-error">{{formError}}</text>
   <view class="form-actions">
-    <button size="mini" class="md-button" bindtap="cancelEditor" disabled="{{saving}}">取消</button>
-    <button size="mini" class="md-button md-danger" data-change="{{true}}" bindtap="removeItem" disabled="{{saving}}">
+    <button size="mini" class="g-btn g-btn-tonal" hover-class="g-press" bindtap="cancelEditor" disabled="{{saving}}">取消</button>
+    <button size="mini" class="g-btn g-btn-danger" hover-class="g-press" data-change="{{true}}" bindtap="removeItem" disabled="{{saving}}">
       {{mode === 'categories' ? '删除并改归其他' : '删除并移除关联'}}
     </button>
-    <button size="mini" class="md-button md-danger" data-change="{{false}}" bindtap="removeItem" disabled="{{saving}}">删除并保留历史</button>
+    <button size="mini" class="g-btn g-btn-danger" hover-class="g-press" data-change="{{false}}" bindtap="removeItem" disabled="{{saving}}">删除并保留历史</button>
   </view>
 </view>
 
-<text wx:if="{{notice}}" class="feedback" role="status">{{notice}}</text>
-<view wx:if="{{loading}}" class="feedback">正在加载…</view>
-<view wx:elif="{{error}}" class="md-notice feedback"><text class="md-notice-copy">{{error}}</text><button size="mini" class="md-button" bindtap="retryCatalog">重试</button></view>
-<view wx:elif="{{!items.length}}" class="feedback">{{keyword ? '没有找到匹配的标签' : '暂无记录'}}</view>
-<view wx:else>
+<view wx:if="{{notice}}" class="g-notice g-notice-success feedback" role="status"><text>{{notice}}</text></view>
+
+<view wx:if="{{loading && !items.length}}" class="skeleton-catalog">
+  <view class="g-skeleton sk-cat" />
+  <view class="g-skeleton sk-cat" />
+  <view class="g-skeleton sk-cat" />
+</view>
+<view wx:elif="{{error && !items.length}}" class="g-notice g-notice-warn feedback">
+  <text class="g-notice-copy">{{error}}</text>
+  <button size="mini" class="g-btn" hover-class="g-press" bindtap="retryCatalog">重试</button>
+</view>
+<view wx:elif="{{!items.length}}" class="g-empty-card catalog-empty">
+  <image class="g-empty-art" src="/assets/visuals/empty-ledger.jpg" mode="aspectFit" />
+  <text class="g-empty-title">{{keyword ? '没有找到匹配的标签' : '暂无记录'}}</text>
+  <text class="g-empty-desc">{{keyword ? '换个关键词试试，或直接新建标签' : '点击上方按钮创建第一条记录'}}</text>
+</view>
+<view wx:else class="catalog-list">
+  <view wx:if="{{error}}" class="g-notice g-notice-warn feedback">
+    <text class="g-notice-copy">{{error}}</text>
+    <button size="mini" class="g-btn" hover-class="g-press" bindtap="retryCatalog">重试</button>
+  </view>
   <view wx:for="{{items}}" wx:key="id" class="manage-row">
-    <view class="row-name">{{mode === 'tags' ? '#' : ''}}{{item.name}}</view>
-    <text wx:if="{{item.is_system}}" class="meta">系统分类</text>
-    <block wx:else>
-      <text wx:if="{{mode === 'categories'}}" class="meta">排序 {{item.sort_order}}</text>
-      <button size="mini" class="md-button" data-id="{{item.id}}" bindtap="editItem" disabled="{{saving}}">编辑</button>
-      <button size="mini" class="md-button md-danger" data-id="{{item.id}}" bindtap="prepareRemove" disabled="{{saving}}">删除</button>
-    </block>
+    <view class="row-badge {{mode === 'tags' ? 'badge-tag' : 'badge-cat'}}">
+      <text>{{mode === 'tags' ? '#' : (index + 1)}}</text>
+    </view>
+    <view class="row-info">
+      <text class="row-name">{{mode === 'tags' ? '#' : ''}}{{item.name}}</text>
+      <text wx:if="{{item.is_system}}" class="sys-pill">系统分类</text>
+      <text wx:elif="{{mode === 'categories'}}" class="meta">排序权重 {{item.sort_order}}</text>
+    </view>
+    <view wx:if="{{!item.is_system && canManageCatalog}}" class="row-actions">
+      <button size="mini" class="g-btn g-btn-tonal row-btn" hover-class="g-press" data-id="{{item.id}}" bindtap="editItem" disabled="{{saving}}">编辑</button>
+      <button size="mini" class="g-btn g-btn-danger row-btn" hover-class="g-press" data-id="{{item.id}}" bindtap="prepareRemove" disabled="{{saving}}">删除</button>
+    </view>
   </view>
 </view>

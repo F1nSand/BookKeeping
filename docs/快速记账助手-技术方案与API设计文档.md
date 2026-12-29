@@ -6,7 +6,7 @@
 | **文档版本** | v1.0 |
 | **数据库迁移** | [Alembic 部署与升级](backend-deployment.md)，旧 V1 SQL 保留用于基线核对 |
 | **适用阶段** | V1.0 微信小程序与云端后端研发（预留 V2.0 云端 MCP 与 V3.0 AI Agent 扩展位） |
-| **更新日期** | 2026-12-01 |
+| **更新日期** | 2026-12-28 |
 
 ---
 
@@ -18,7 +18,7 @@
 
 | 层级 | 推荐选型 | 核心选型理由 | 备选方案 |
 | :--- | :--- | :--- | :--- |
-| **微信小程序端** | **微信原生小程序（TypeScript + WXML/WXSS）** + **Vant Weapp**（基础组件） + **ECharts for Weixin**（图表） | 1. 启动最快、包体积最小，完美契合冷启动 ≤ 1.5s 与极速记账定位；<br>2. 无跨端框架适配坑，自定义数字键盘、安全区、弱网监听与微信提审最稳妥。 | `uni-app (Vue 3 + TS)`（仅当未来明确要发 H5/App 时选用） |
+| **微信小程序端** | **微信原生小程序（TypeScript + WXML/WXSS，内置 TS 编译插件）** + **Canvas 2D 自研导出**（零外部 npm 依赖） | 1. 启动最快、包体积最小，完美契合冷启动 ≤ 1.5s 与极速记账定位；<br>2. 无跨端框架与三方 UI 库包袱，自定义交互、弱网监听、CSS/Canvas 图表与 PDF 1.4 导出完全可控。 | `uni-app (Vue 3 + TS)`（仅当未来明确要发 H5/App 时选用） |
 | **后端 API 服务** | **Python 3.12 + FastAPI + SQLAlchemy 2.0 (Async) + Pydantic v2 + Alembic** | 1. **与 V2/V3 生态无缝衔接**：官方 Python MCP SDK（支持 Streamable HTTP）及 V3 AI Agent / QQ & 微信机器人插件生态均以 Python 为绝对主力；<br>2. **复用领域服务层**：未来 MCP Server 可直接挂在同一 FastAPI 工程中，复用 `ExpenseService` / `StatService`，零重复开发；<br>3. 自带 Swagger OpenAPI 文档（`/docs`），个人/本科项目开发效率极高。 | `Node.js (TS) + Fastify/NestJS + Prisma`（若更熟悉全栈 TS） |
 | **主数据库** | **MySQL 8.0 + InnoDB** | 云托管内置实例。生成列与唯一索引约束有效名称，组合外键约束账本归属。金额保持整数分，时间统一采用 UTC `DATETIME(6)`。 | 本地使用同版本 Docker 镜像 |
 | **缓存/队列（V1）** | **暂不引入 Redis** | 采用无状态 JWT 鉴权和 MySQL 复合索引。 | V2/V3 按实际需求评估 |

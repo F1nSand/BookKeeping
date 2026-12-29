@@ -32,4 +32,4 @@
 | `400 / 40002` | 邀请过期、撤销或次数耗尽 |
 | `404 / 40401` | 目标资源或邀请码不存在 |
 
-导出由客户端根据统计和明细生成。部署前升级到 `0006_ledger_invites`。详见 [部署与迁移指南](backend-deployment.md)。
+导出由客户端根据统计和明细生成。部署前确认数据库已初始化为 MySQL 8.0 基线 `1000_mysql_baseline`（执行 `backend/alembic/versions/1000_mysql_baseline.sql` 或运行 `alembic upgrade head`）。详见 [部署与迁移指南](backend-deployment.md)。

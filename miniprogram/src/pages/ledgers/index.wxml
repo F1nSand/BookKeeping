@@ -1,0 +1,155 @@
+<view class="g-ambient-wash" />
+<view class="ledgers-page">
+  <view wx:if="{{detail}}" class="g-view-push">
+    <view class="top-bar">
+      <view>
+        <text class="page-title">{{detail.ledger.name}}</text>
+        <text class="page-sub">{{detail.ledger.member_count}} 人共享 · {{detail.ledger.role === 'admin' ? '你是管理员' : '你是成员'}}</text>
+      </view>
+      <button size="mini" class="g-btn g-btn-tonal" hover-class="g-press" bindtap="closeDetail">← 返回</button>
+    </view>
+
+    <view class="action-strip">
+      <button size="mini" class="g-btn {{activeId === detail.ledger.id ? 'g-btn-tonal' : 'g-btn-primary'}} strip-btn"
+        hover-class="g-press" disabled="{{activeId === detail.ledger.id}}" data-id="{{detail.ledger.id}}" bindtap="useLedger">
+        {{activeId === detail.ledger.id ? '当前正在使用' : '切换到此账本'}}
+      </button>
+      <button wx:if="{{detail.ledger.role === 'admin'}}" size="mini" class="g-btn strip-btn" hover-class="g-press" bindtap="toggleRename">
+        {{renameOpen ? '取消改名' : '修改名称'}}
+      </button>
+    </view>
+
+    <view wx:if="{{renameOpen}}" class="card g-panel">
+      <view class="card-title">修改共享账本名称</view>
+      <view class="inline-form">
+        <input value="{{renameValue}}" maxlength="32" placeholder="输入新的账本名称" aria-label="共享账本名称"
+          bindinput="setRenameValue" disabled="{{busy}}" />
+        <button size="mini" class="g-btn g-btn-primary" hover-class="g-press" bindtap="saveRename" loading="{{busy}}" disabled="{{busy}}">保存</button>
+      </view>
+    </view>
+
+    <view wx:if="{{notice}}" class="g-notice g-notice-success gap-top"><text>{{notice}}</text></view>
+    <view wx:if="{{detailError}}" class="g-notice g-notice-warn gap-top"><text>{{detailError}}</text></view>
+
+    <view wx:if="{{detail.ledger.role === 'admin'}}" class="card gap-top">
+      <view class="card-head">
+        <view>
+          <text class="card-title">邀请成员加入</text>
+          <text class="card-sub">生成邀请码或通过微信直接转发给好友</text>
+        </view>
+        <button size="mini" class="g-btn" hover-class="g-press" bindtap="generateInvite" loading="{{inviteLoading}}" disabled="{{inviteLoading}}">
+          {{invite ? '重新生成' : '生成邀请码'}}
+        </button>
+      </view>
+      <view wx:if="{{invite}}" class="invite-box g-panel">
+        <view class="invite-code-row">
+          <text class="invite-label">邀请码</text>
+          <text class="invite-code" user-select>{{invite.code}}</text>
+        </view>
+        <text class="invite-meta">有效期至 {{invite.expiresText}}{{invite.max_uses ? ' · 限 ' + invite.max_uses + ' 人使用' : ''}}</text>
+        <view class="invite-actions">
+          <button size="mini" class="g-btn g-btn-tonal inv-btn" hover-class="g-press" bindtap="copyInviteCode">复制邀请码</button>
+          <button size="mini" class="g-btn g-btn-primary inv-btn" hover-class="g-press" open-type="share">微信邀请好友</button>
+        </view>
+      </view>
+    </view>
+
+    <view class="card gap-top">
+      <view class="card-head">
+        <text class="card-title">成员管理（{{detail.members.length}}）</text>
+      </view>
+      <view class="member-list">
+        <view wx:for="{{detail.members}}" wx:key="user_id" class="member-row">
+          <view class="member-avatar tone-{{index % 4}}">{{item.avatar}}</view>
+          <view class="member-copy">
+            <view class="member-top">
+              <text class="member-name">{{item.nickname || ('成员 ' + item.user_id)}}</text>
+              <text wx:if="{{item.is_self}}" class="self-tag">我</text>
+              <text class="role-tag {{item.role === 'admin' ? 'role-admin' : ''}}">{{item.role === 'admin' ? '管理员' : '成员'}}</text>
+            </view>
+          </view>
+          <view wx:if="{{detail.ledger.role === 'admin' && !item.is_self}}" class="member-ops">
+            <button size="mini" class="g-btn g-btn-tonal op-btn" hover-class="g-press" disabled="{{busy}}"
+              data-uid="{{item.user_id}}" data-role="{{item.role === 'admin' ? 'member' : 'admin'}}" bindtap="changeRole">
+              {{item.role === 'admin' ? '降为成员' : '设为管理'}}
+            </button>
+            <button size="mini" class="g-btn g-btn-danger op-btn" hover-class="g-press" disabled="{{busy}}"
+              data-uid="{{item.user_id}}" data-name="{{item.nickname}}" bindtap="confirmRemoveMember">移除</button>
+          </view>
+        </view>
+      </view>
+    </view>
+
+    <button class="g-btn g-btn-danger leave-btn" hover-class="g-press" disabled="{{busy}}" bindtap="confirmLeave">
+      退出该共享账本
+    </button>
+  </view>
+
+  <view hidden="{{detail !== null}}">
+    <view class="top-bar">
+      <view>
+        <text class="page-title">账本管理</text>
+        <text class="page-sub">个人账本与共享账本独立记账与统计</text>
+      </view>
+      <button size="mini" class="g-btn g-btn-tonal" hover-class="g-press" bindtap="openJoin">邀请码加入</button>
+    </view>
+
+    <view class="create-bar">
+      <button class="g-btn g-btn-primary create-toggle" hover-class="g-press" bindtap="toggleCreate">
+        {{createOpen ? '收起创建面板' : '+ 创建新的共享账本'}}
+      </button>
+    </view>
+
+    <view wx:if="{{createOpen}}" class="card g-panel">
+      <view class="card-title">新建共享账本</view>
+      <view class="inline-form">
+        <input value="{{createName}}" maxlength="32" placeholder="例如：家庭日常 / 室友合租 / 旅游小队" aria-label="新共享账本名称"
+          bindinput="setCreateName" bindconfirm="submitCreate" disabled="{{creating}}" />
+        <button size="mini" class="g-btn g-btn-primary" hover-class="g-press" bindtap="submitCreate"
+          loading="{{creating}}" disabled="{{creating}}">创建</button>
+      </view>
+      <text wx:if="{{createError}}" class="g-field-error">{{createError}}</text>
+    </view>
+
+    <view wx:if="{{!sharedSupported && !loading}}" class="g-notice g-notice-warn gap-top">
+      <view class="g-notice-copy">
+        <text class="g-notice-title">后端尚未开放共享账本接口</text>
+        <text>当前以个人账本模式运行，待后端上线 /api/v1/ledgers 接口后即可创建和加入共享账本。</text>
+      </view>
+    </view>
+
+    <view wx:if="{{error}}" class="g-notice g-notice-warn gap-top">
+      <text class="g-notice-copy">{{error}}</text>
+      <button size="mini" class="g-btn" hover-class="g-press" bindtap="retryLoad">重试</button>
+    </view>
+
+    <view wx:if="{{loading && !items.length}}" class="sk-list">
+      <view class="g-skeleton sk-card" />
+      <view class="g-skeleton sk-card" />
+    </view>
+
+    <view wx:else class="ledger-list">
+      <view wx:for="{{items}}" wx:key="id" class="ledger-card {{item.id === activeId ? 'ledger-card-active' : ''}}">
+        <view class="ledger-card-main" data-id="{{item.id}}" bindtap="useLedger">
+          <view class="ledger-icon {{item.kind === 'shared' ? 'icon-shared' : 'icon-personal'}}">
+            <text>{{item.kind === 'shared' ? '共' : '个'}}</text>
+          </view>
+          <view class="ledger-copy">
+            <view class="ledger-top">
+              <text class="ledger-name">{{item.name}}</text>
+              <text wx:if="{{item.id === activeId}}" class="active-tag">当前</text>
+              <text wx:if="{{item.kind === 'shared'}}" class="role-tag {{item.role === 'admin' ? 'role-admin' : ''}}">{{item.role === 'admin' ? '管理员' : '成员'}}</text>
+            </view>
+            <text class="ledger-meta">{{item.kind === 'shared' ? (item.member_count + ' 人共享账本') : '个人专属账本 · 仅自己可见'}}</text>
+          </view>
+        </view>
+        <view class="ledger-card-actions">
+          <button wx:if="{{item.id !== activeId}}" size="mini" class="g-btn g-btn-tonal card-btn" hover-class="g-press"
+            data-id="{{item.id}}" bindtap="useLedger">切换</button>
+          <button wx:if="{{item.kind === 'shared'}}" size="mini" class="g-btn card-btn" hover-class="g-press"
+            data-id="{{item.id}}" bindtap="openDetail">成员与邀请</button>
+        </view>
+      </view>
+    </view>
+  </view>
+</view>

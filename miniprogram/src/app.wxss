@@ -1,96 +1,454 @@
 page {
-  --md-page: #eef2fb;
-  --md-surface: #fafbff;
-  --md-container: #e7edf9;
-  --md-accent-container: #dce7ff;
-  --md-ink: #18233a;
-  --md-muted: #475773;
-  --md-line: #d8e0ef;
-  --md-primary: #34589f;
-  --md-on-primary-container: #264586;
-  --md-disabled: #dce3ef;
-  --md-on-disabled: #475773;
-  --md-danger: #8f2937;
-  --md-danger-container: #fae6e9;
-  --md-radius-surface: 24rpx;
-  --md-hero: linear-gradient(116deg, #173970 0%, #315da3 60%, #5658a6 100%);
-  --md-enter: cubic-bezier(0.23, 1, 0.32, 1);
-  --md-sheet: cubic-bezier(0.32, 0.72, 0, 1);
-  background-color: var(--md-page);
-  color: var(--md-ink);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  /* Google Material You Surface & Neutral System */
+  --g-bg: #F8FAFD;
+  --g-surface: #FFFFFF;
+  --g-surface-tonal: #F0F4F9;
+  --g-surface-high: #E7EEF8;
+  --g-outline: rgba(26, 115, 232, 0.11);
+  --g-outline-neutral: rgba(68, 71, 70, 0.10);
+
+  /* Typography Ink */
+  --g-ink: #1F1F1F;
+  --g-ink-sub: #444746;
+  --g-ink-muted: #747775;
+
+  /* Authentic Google Brand Four + Tonal Containers */
+  --g-blue: #1A73E8;
+  --g-blue-bright: #4285F4;
+  --g-blue-deep: #0B57D0;
+  --g-blue-soft: #D3E3FD;
+  --g-blue-tint: #EDF2FA;
+
+  --g-green: #34A853;
+  --g-green-deep: #137333;
+  --g-green-soft: #E6F4EA;
+
+  --g-yellow: #FBBC04;
+  --g-yellow-deep: #B06000;
+  --g-yellow-soft: #FEF7E0;
+
+  --g-red: #EA4335;
+  --g-red-deep: #C5221F;
+  --g-red-soft: #FCE8E6;
+
+  --g-disabled-bg: #E8ECF2;
+  --g-disabled-ink: #9AA0A6;
+
+  /* Elevation & Shape */
+  --g-radius-xl: 36rpx;
+  --g-radius-lg: 28rpx;
+  --g-radius-md: 20rpx;
+  --g-radius-sm: 14rpx;
+  --g-radius-pill: 999rpx;
+
+  --g-shadow-sm: 0 2rpx 10rpx rgba(26, 115, 232, 0.05), 0 1rpx 3rpx rgba(31, 31, 31, 0.04);
+  --g-shadow-md: 0 10rpx 30rpx -6rpx rgba(26, 115, 232, 0.08), 0 2rpx 8rpx rgba(31, 31, 31, 0.04);
+  --g-shadow-hero: 0 20rpx 44rpx -12rpx rgba(26, 115, 232, 0.34), 0 6rpx 16rpx -6rpx rgba(11, 87, 208, 0.18);
+  --g-shadow-hero-warm: 0 20rpx 44rpx -12rpx rgba(111, 78, 210, 0.28), 0 6rpx 16rpx -6rpx rgba(26, 115, 232, 0.16);
+  --g-shadow-sheet: 0 -16rpx 48rpx rgba(15, 23, 42, 0.16);
+
+  /* Motion Curves (Strong, Purposeful, Crisp) */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  background-color: var(--g-bg);
+  color: var(--g-ink);
+  font-family: "Google Sans", -apple-system, BlinkMacSystemFont, "PingFang SC", "HarmonyOS Sans SC", "Helvetica Neue", sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
-.md-screen { animation: md-enter 220ms var(--md-enter); }
-.md-panel { animation: md-enter 180ms var(--md-enter); }
-.md-press { opacity: 0.78; transform: scale(0.98); }
-button { transition: transform 120ms var(--md-enter), opacity 120ms var(--md-enter); }
-button:focus-visible { outline: 2rpx solid var(--md-primary); outline-offset: 2rpx; }
+/* =========================================================================
+   Page Ambient Top Wash & View Transitions
+   ========================================================================= */
+.g-ambient-wash {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 360rpx;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(circle at 14% 0%, rgba(66, 133, 244, 0.10) 0%, rgba(66, 133, 244, 0) 58%),
+              radial-gradient(circle at 86% 4%, rgba(52, 168, 83, 0.08) 0%, rgba(52, 168, 83, 0) 54%),
+              radial-gradient(circle at 52% 0%, rgba(251, 188, 4, 0.06) 0%, rgba(251, 188, 4, 0) 48%);
+}
 
-button.md-button {
+.g-screen {
+  position: relative;
+  z-index: 1;
+}
+
+.g-view-push {
+  position: relative;
+  z-index: 1;
+  animation: g-fade 160ms var(--ease-out);
+}
+
+.g-view-pop {
+  position: relative;
+  z-index: 1;
+}
+
+.g-panel {
+  transform-origin: top center;
+  animation: g-panel-in 190ms var(--ease-out) both;
+}
+
+.g-stagger-1,
+.g-stagger-2,
+.g-stagger-3 {
+  position: relative;
+}
+
+/* Tactile Press States */
+.g-press {
+  opacity: 0.86;
+  transform: scale(0.965);
+}
+
+.g-press-card {
+  transform: scale(0.984);
+  opacity: 0.92;
+}
+
+button {
+  transition: transform 130ms var(--ease-out), opacity 130ms var(--ease-out), background-color 160ms var(--ease-out), color 160ms var(--ease-out), border-color 160ms var(--ease-out);
+}
+button::after { border: 0; }
+
+/* =========================================================================
+   Living Animated Google Aurora Hero Infrastructure
+   ========================================================================= */
+.g-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--g-radius-xl);
+  color: #FFFFFF;
+  background: linear-gradient(132deg, #0B57D0 0%, #1A73E8 48%, #2E8B78 100%);
+  box-shadow: var(--g-shadow-hero);
+  transform: translateZ(0);
+}
+
+.g-hero-warm {
+  background: linear-gradient(132deg, #1A56C4 0%, #5B5BD6 52%, #D9822B 100%);
+  box-shadow: var(--g-shadow-hero-warm);
+}
+
+.g-hero-art {
+  position: absolute;
+  top: -12%;
+  left: -10%;
+  width: 120%;
+  height: 124%;
+  opacity: 0.88;
+  pointer-events: none;
+  will-change: transform;
+  animation: g-art-breathe 16s ease-in-out infinite alternate;
+}
+
+.g-aurora-orb {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.g-aurora-orb-a {
+  width: 360rpx;
+  height: 360rpx;
+  top: -120rpx;
+  right: -80rpx;
+  background: radial-gradient(circle, rgba(52, 168, 83, 0.56) 0%, rgba(52, 168, 83, 0) 68%);
+  animation: g-orb-float-a 12s ease-in-out infinite alternate;
+}
+
+.g-aurora-orb-b {
+  width: 320rpx;
+  height: 320rpx;
+  bottom: -130rpx;
+  left: -60rpx;
+  background: radial-gradient(circle, rgba(138, 180, 248, 0.52) 0%, rgba(138, 180, 248, 0) 68%);
+  animation: g-orb-float-b 14s ease-in-out infinite alternate;
+}
+
+.g-aurora-orb-c {
+  width: 240rpx;
+  height: 240rpx;
+  top: 20%;
+  left: 42%;
+  background: radial-gradient(circle, rgba(251, 188, 4, 0.30) 0%, rgba(251, 188, 4, 0) 70%);
+  animation: g-orb-float-c 10s ease-in-out infinite alternate;
+}
+
+.g-hero-warm .g-aurora-orb-a {
+  background: radial-gradient(circle, rgba(251, 188, 4, 0.50) 0%, rgba(251, 188, 4, 0) 68%);
+}
+
+.g-hero-warm .g-aurora-orb-b {
+  background: radial-gradient(circle, rgba(234, 67, 53, 0.36) 0%, rgba(234, 67, 53, 0) 68%);
+}
+
+.g-aurora-sheen {
+  position: absolute;
+  inset: -40% -60%;
+  pointer-events: none;
+  background: linear-gradient(115deg, rgba(255, 255, 255, 0) 36%, rgba(255, 255, 255, 0.14) 50%, rgba(255, 255, 255, 0) 64%);
+  will-change: transform;
+  animation: g-sheen-glide 11s ease-in-out infinite;
+}
+
+.g-hero-content {
+  position: relative;
+  z-index: 2;
+}
+
+/* Google 4-Color Living Micro Bar */
+.g-four-bar {
+  height: 6rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(90deg, #4285F4 0%, #34A853 28%, #FBBC04 54%, #EA4335 78%, #4285F4 100%);
+  background-size: 220% 100%;
+  animation: g-gradient-flow 8s linear infinite;
+}
+
+/* =========================================================================
+   Material You Buttons & Controls
+   ========================================================================= */
+button.g-btn {
   box-sizing: border-box;
   margin: 0;
-  padding: 0 24rpx;
-  min-height: 62rpx;
+  padding: 0 28rpx;
+  min-height: 66rpx;
   border: 0;
-  border-radius: 999rpx;
-  color: var(--md-on-primary-container);
-  background: var(--md-accent-container);
-  font-size: 24rpx;
-  font-weight: 550;
-  line-height: 62rpx;
+  border-radius: var(--g-radius-pill);
+  color: var(--g-blue-deep);
+  background: var(--g-blue-soft);
+  font-size: 25rpx;
+  font-weight: 600;
+  line-height: 66rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
-button.md-button::after { border: 0; }
-button.md-button.md-primary { color: white; background: var(--md-primary); }
-button.md-button.md-danger { color: var(--md-danger); background: var(--md-danger-container); }
-button.md-button.md-text { background: transparent; }
-button.md-button[disabled] { color: var(--md-on-disabled); background: var(--md-disabled); opacity: 1; }
 
-.md-notice {
+button.g-btn.g-btn-primary {
+  color: #FFFFFF;
+  background: linear-gradient(118deg, #1A73E8 0%, #4285F4 45%, #1E8E3E 92%, #1A73E8 100%);
+  background-size: 240% 240%;
+  box-shadow: 0 8rpx 22rpx -6rpx rgba(26, 115, 232, 0.45);
+  animation: g-gradient-breathe 9s ease-in-out infinite;
+}
+
+button.g-btn.g-btn-tonal {
+  color: var(--g-ink-sub);
+  background: var(--g-surface-tonal);
+}
+
+button.g-btn.g-btn-danger {
+  color: var(--g-red-deep);
+  background: var(--g-red-soft);
+}
+
+button.g-btn.g-btn-text {
+  color: var(--g-blue);
+  background: transparent;
+  padding: 0 18rpx;
+}
+
+button.g-btn[disabled] {
+  color: var(--g-disabled-ink);
+  background: var(--g-disabled-bg);
+  box-shadow: none;
+  animation: none;
+  opacity: 1;
+}
+
+/* Notices & Errors */
+.g-notice {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 18rpx;
-  padding: 16rpx 20rpx;
-  border-radius: var(--md-radius-surface);
-  background: var(--md-container);
-  color: var(--md-muted);
+  padding: 18rpx 22rpx;
+  border-radius: var(--g-radius-md);
+  background: var(--g-blue-tint);
+  border: 1rpx solid rgba(26, 115, 232, 0.14);
+  color: var(--g-ink-sub);
   font-size: 24rpx;
   line-height: 1.5;
+  animation: g-panel-in 180ms var(--ease-out) both;
 }
-.md-notice-copy { flex: 1; min-width: 0; }
-.md-notice-copy text { display: block; }
-.md-notice-title { color: var(--md-ink); font-size: 26rpx; font-weight: 650; }
-.md-notice .md-button { flex: none; }
-.md-field-error { display: block; color: var(--md-danger); font-size: 24rpx; }
 
-@keyframes md-enter {
-  from { opacity: 0; transform: translateY(9rpx); }
+.g-notice-warn {
+  background: var(--g-yellow-soft);
+  border-color: rgba(251, 188, 4, 0.34);
+  color: var(--g-yellow-deep);
+}
+
+.g-notice-danger {
+  background: var(--g-red-soft);
+  border-color: rgba(234, 67, 53, 0.24);
+  color: var(--g-red-deep);
+}
+
+.g-notice-success {
+  background: var(--g-green-soft);
+  border-color: rgba(52, 168, 83, 0.24);
+  color: var(--g-green-deep);
+}
+
+.g-notice-copy {
+  flex: 1;
+  min-width: 0;
+}
+.g-notice-copy text { display: block; }
+.g-notice-title {
+  color: var(--g-ink);
+  font-size: 26rpx;
+  font-weight: 650;
+}
+.g-notice .g-btn { flex: none; }
+
+.g-field-error {
+  display: block;
+  margin-top: 10rpx;
+  color: var(--g-red-deep);
+  font-size: 24rpx;
+  font-weight: 500;
+  animation: g-panel-in 160ms var(--ease-out) both;
+}
+
+/* Shimmer Skeleton */
+.g-skeleton {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--g-radius-md);
+  background: linear-gradient(90deg, #EDF2FA 25%, #F6F9FE 50%, #EDF2FA 75%);
+  background-size: 220% 100%;
+  animation: g-shimmer 1.5s ease-in-out infinite;
+}
+
+/* Empty State Visual Block */
+.g-empty-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 38rpx 32rpx 44rpx;
+  border-radius: var(--g-radius-lg);
+  background: var(--g-surface);
+  border: 1rpx solid var(--g-outline-neutral);
+  box-shadow: var(--g-shadow-sm);
+  text-align: center;
+}
+
+.g-empty-art {
+  width: 240rpx;
+  height: 184rpx;
+  margin-bottom: 12rpx;
+}
+
+.g-empty-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--g-ink);
+}
+
+.g-empty-desc {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: var(--g-ink-muted);
+}
+
+/* =========================================================================
+   Keyframes
+   ========================================================================= */
+@keyframes g-screen-enter {
+  from { opacity: 0; transform: translateY(10rpx); }
   to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes md-fade {
+@keyframes g-rise-in {
+  from { opacity: 0; transform: translateY(14rpx); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes g-push-in {
+  from { opacity: 0; transform: translateX(34rpx); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes g-pop-in {
+  from { opacity: 0; transform: translateX(-22rpx); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes g-panel-in {
+  from { opacity: 0; transform: translateY(-6rpx) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes g-fade {
   from { opacity: 0; }
   to { opacity: 1; }
 }
 
+@keyframes g-art-breathe {
+  0% { transform: translate3d(-2%, -2%, 0) scale(1.08); }
+  50% { transform: translate3d(2%, 1.5%, 0) scale(1.14); }
+  100% { transform: translate3d(-1%, 2.5%, 0) scale(1.10); }
+}
+
+@keyframes g-orb-float-a {
+  0% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.72; }
+  100% { transform: translate3d(-44rpx, 36rpx, 0) scale(1.22); opacity: 0.95; }
+}
+
+@keyframes g-orb-float-b {
+  0% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.65; }
+  100% { transform: translate3d(52rpx, -32rpx, 0) scale(1.18); opacity: 0.9; }
+}
+
+@keyframes g-orb-float-c {
+  0% { transform: translate3d(-24rpx, 18rpx, 0) scale(0.95); opacity: 0.55; }
+  100% { transform: translate3d(38rpx, -20rpx, 0) scale(1.24); opacity: 0.85; }
+}
+
+@keyframes g-sheen-glide {
+  0% { transform: translate3d(-42%, 0, 0); }
+  50% { transform: translate3d(42%, 0, 0); }
+  100% { transform: translate3d(-42%, 0, 0); }
+}
+
+@keyframes g-gradient-flow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 220% 50%; }
+}
+
+@keyframes g-gradient-breathe {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes g-shimmer {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+/* Reduced Motion Respect */
 @media (prefers-reduced-motion: reduce) {
-  .md-screen, .md-panel { animation: md-fade 140ms linear; }
-  button, .md-press { transition: none; transform: none; }
-}
-
-.page {
-  padding: 40rpx 32rpx;
-}
-
-.section-title {
-  font-size: 36rpx;
-  font-weight: 600;
-  margin-bottom: 24rpx;
-}
-
-.status {
-  display: block;
-  margin-top: 20rpx;
-  color: #526071;
+  .g-screen, .g-view-push, .g-view-pop, .g-panel,
+  .g-stagger-1, .g-stagger-2, .g-stagger-3 {
+    animation: g-fade 140ms linear both;
+  }
+  .g-hero-art, .g-aurora-orb, .g-aurora-sheen, .g-four-bar,
+  button.g-btn.g-btn-primary, .g-skeleton {
+    animation: none;
+  }
+  button, .g-press, .g-press-card {
+    transition: none;
+    transform: none;
+  }
 }

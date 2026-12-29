@@ -5,3 +5,5 @@ __pycache__/
 .env
 node_modules/
 project.private.config.json
+数据库备份*/
+

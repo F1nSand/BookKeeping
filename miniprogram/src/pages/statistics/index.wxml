@@ -1,94 +1,256 @@
-<view class="stats md-screen">
-  <view wx:if="{{detail}}" class="detail md-panel">
-    <view class="section-heading"><text>{{detail.title}}</text><button size="mini" class="md-button" bindtap="closeDetail">返回统计</button></view>
-    <view wx:if="{{detailPage}}" class="detail-summary">¥{{detailTotal}} <text>{{detailCount}} 笔</text></view>
-    <view wx:for="{{detailItems}}" wx:key="id" class="stat-row">
-      <view class="row-main"><text>{{item.category}}</text><text class="row-note">{{item.time}} {{item.note}}</text></view>
-      <text class="amount">¥{{item.amount}}</text>
+<view class="g-ambient-wash" />
+<view class="stats">
+  <view wx:if="{{detail}}" class="detail g-view-push">
+    <view class="detail-head">
+      <text class="detail-title">{{detail.title}}</text>
+      <button size="mini" class="g-btn" hover-class="g-press" bindtap="closeDetail">← 返回统计</button>
     </view>
-    <view wx:if="{{detailLoading}}" class="hint">正在加载明细…</view>
-    <view wx:elif="{{detailError}}" class="md-notice"><text class="md-notice-copy">{{detailError}}</text><button size="mini" class="md-button" bindtap="loadDetail">重试</button></view>
-    <view wx:elif="{{!detailCount}}" class="hint">该范围内没有符合条件的账单。</view>
-    <button wx:elif="{{detailItems.length < detailCount}}" class="md-button more" bindtap="loadDetail">加载更多</button>
+
+    <view class="detail-hero g-hero">
+      <image class="g-hero-art" src="/assets/visuals/hero-aurora.jpg" mode="aspectFill" />
+      <view class="g-aurora-orb g-aurora-orb-a" />
+      <view class="g-aurora-orb g-aurora-orb-b" />
+      <view class="g-hero-content detail-hero-inner">
+        <view>
+          <text class="detail-hero-label">{{activeLedger.name}} · 明细合计</text>
+          <view class="detail-summary"><text class="detail-yen">¥</text>{{detailTotal}}</view>
+        </view>
+        <view class="detail-count-pill">{{detailLoading && !detailPage ? '加载中…' : (detailCount + ' 笔')}}</view>
+      </view>
+    </view>
+
+    <view wx:if="{{detailItems.length}}" class="detail-list">
+      <view wx:for="{{detailItems}}" wx:key="id" class="detail-row">
+        <view class="detail-avatar tone-{{index % 4}}">{{item.avatar}}</view>
+        <view class="row-main">
+          <view class="detail-title-row">
+            <text class="row-title">{{item.category}}</text>
+            <text wx:for="{{item.tags}}" wx:for-item="tag" wx:for-index="tagIndex" wx:key="id" class="detail-tag">#{{tag.name}}</text>
+            <text wx:if="{{item.creatorName}}" class="detail-creator">{{item.creatorName}}</text>
+          </view>
+          <text class="row-note">{{item.time}}<text wx:if="{{item.note}}"> · {{item.note}}</text></text>
+        </view>
+        <text class="amount"><text class="amount-yen">¥</text>{{item.amount}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{detailLoading && !detailItems.length}}" class="skeleton-detail">
+      <view class="g-skeleton sk-detail-row" />
+      <view class="g-skeleton sk-detail-row" />
+    </view>
+    <view wx:elif="{{detailError}}" class="g-notice g-notice-warn">
+      <text class="g-notice-copy">{{detailError}}</text>
+      <button size="mini" class="g-btn" hover-class="g-press" bindtap="loadDetail">重试</button>
+    </view>
+    <view wx:elif="{{detailPage && !detailCount}}" class="g-empty-card detail-empty">
+      <image class="g-empty-art" src="/assets/visuals/empty-stats.jpg" mode="aspectFit" />
+      <text class="g-empty-title">该范围内没有符合条件的账单</text>
+      <text class="g-empty-desc">尝试切换时间段或调整筛选条件</text>
+    </view>
+    <button wx:elif="{{detailItems.length < detailCount}}" class="g-btn g-btn-tonal more" hover-class="g-press"
+      loading="{{detailLoading}}" disabled="{{detailLoading}}" bindtap="loadDetail">加载更多</button>
   </view>
 
-  <block wx:else>
+  <view hidden="{{detail !== null}}">
+    <view class="stats-top-bar">
+      <ledger-switcher user-id="{{userId}}" ledgers="{{ledgers}}" active="{{activeLedger}}" bind:change="switchLedger" />
+      <view class="export-pill {{!hasOverview || exportPreparing ? 'export-pill-disabled' : ''}}"
+        role="button" hover-class="g-press" bindtap="openExport">
+        <text>{{exportPreparing ? '准备中…' : '导出总结'}}</text>
+        <text wx:if="{{!exportPreparing}}" class="export-arrow">↗</text>
+      </view>
+    </view>
+
     <view class="segments {{mode === 'month' ? 'month' : ''}}">
       <view class="segment-indicator" />
-      <button class="{{mode === 'week' ? 'active' : ''}}" aria-pressed="{{mode === 'week'}}" data-mode="week" bindtap="setMode">周统计</button>
-      <button class="{{mode === 'month' ? 'active' : ''}}" aria-pressed="{{mode === 'month'}}" data-mode="month" bindtap="setMode">月统计</button>
+      <button class="{{mode === 'week' ? 'active' : ''}}" hover-class="g-press" aria-pressed="{{mode === 'week'}}" data-mode="week" bindtap="setMode">周统计</button>
+      <button class="{{mode === 'month' ? 'active' : ''}}" hover-class="g-press" aria-pressed="{{mode === 'month'}}" data-mode="month" bindtap="setMode">月统计</button>
     </view>
+
     <view class="period">
-      <button size="mini" class="md-button arrow" aria-label="上一周期" data-step="-1" bindtap="movePeriod" disabled="{{!start}}">‹</button>
+      <button size="mini" class="arrow" hover-class="g-press" aria-label="上一周期" data-step="-1" bindtap="movePeriod" disabled="{{!start}}">‹</button>
       <picker mode="date" value="{{anchor}}" end="{{today}}" disabled="{{!today}}" bindchange="pickPeriod">
-        <view class="period-label">{{start ? start + ' 至 ' + end : '选择统计日期'}}<text>选择日期</text></view>
+        <view class="period-label" hover-class="g-press">
+          <text class="period-range">{{start ? start + ' 至 ' + end : '选择统计日期'}}</text>
+          <text class="period-sub">点击选择日期 ▾</text>
+        </view>
       </picker>
-      <button size="mini" class="md-button arrow" aria-label="下一周期" data-step="1" bindtap="movePeriod" disabled="{{!start || currentPeriod}}">›</button>
+      <button size="mini" class="arrow" hover-class="g-press" aria-label="下一周期" data-step="1" bindtap="movePeriod" disabled="{{!start || currentPeriod}}">›</button>
     </view>
 
     <view class="filters">
-      <button size="mini" class="quiet {{filterOpen === 'categories' || filters.categories.length ? 'filter-active' : ''}}"
-        data-key="categories" bindtap="toggleFilterPanel">分类{{filters.categories.length ? ' · ' + filters.categories.length : ''}}</button>
-      <button size="mini" class="quiet {{filterOpen === 'include' || filters.include.length ? 'filter-active' : ''}}"
-        data-key="include" bindtap="toggleFilterPanel">包含标签{{filters.include.length ? ' · ' + filters.include.length : ''}}</button>
-      <button size="mini" class="quiet exclude {{filterOpen === 'exclude' || filters.exclude.length ? 'filter-active' : ''}}"
-        data-key="exclude" bindtap="toggleFilterPanel">排除标签{{filters.exclude.length ? ' · ' + filters.exclude.length : ''}}</button>
-      <button wx:if="{{filters.categories.length || filters.include.length || filters.exclude.length}}"
-        size="mini" class="quiet reset" bindtap="clearFilters">清空</button>
+      <view role="button" class="filter-chip {{filterOpen === 'categories' || filters.categories.length ? 'filter-active-blue' : ''}}"
+        hover-class="g-press" data-key="categories" bindtap="toggleFilterPanel">
+        <text>分类{{filters.categories.length ? ' · ' + filters.categories.length : ''}}</text>
+      </view>
+      <view role="button" class="filter-chip chip-include {{filterOpen === 'include' || filters.include.length ? 'filter-active-green' : ''}}"
+        hover-class="g-press" data-key="include" bindtap="toggleFilterPanel">
+        <text>包含标签{{filters.include.length ? ' · ' + filters.include.length : ''}}</text>
+      </view>
+      <view role="button" class="filter-chip chip-exclude {{filterOpen === 'exclude' || filters.exclude.length ? 'filter-active-red' : ''}}"
+        hover-class="g-press" data-key="exclude" bindtap="toggleFilterPanel">
+        <text>排除标签{{filters.exclude.length ? ' · ' + filters.exclude.length : ''}}</text>
+      </view>
+      <view wx:if="{{filters.categories.length || filters.include.length || filters.exclude.length}}"
+        role="button" class="filter-reset" hover-class="g-press" bindtap="clearFilters">
+        <text>清空</text>
+      </view>
     </view>
-    <view wx:if="{{filterOpen}}" class="filter-panel md-panel">
+
+    <view wx:if="{{filterOpen}}" class="filter-panel g-panel">
       <text wx:if="{{!filterOptions.length}}" class="hint">暂无可选项。</text>
-      <button wx:for="{{filterOptions}}" wx:key="id" size="mini" class="quiet {{item.selected ? 'filter-active' : ''}}"
-        aria-pressed="{{item.selected}}" data-id="{{item.id}}" bindtap="toggleFilter">{{filterOpen === 'categories' ? '' : '#'}}{{item.name}}</button>
-    </view>
-
-    <view wx:if="{{overview}}" class="summary md-panel">
-      <text class="summary-label">排除后可控支出</text>
-      <view class="summary-net">¥{{overview.net}}</view>
-      <view class="summary-stats">
-        <view><text>原始支出</text><text>¥{{overview.raw}}</text></view>
-        <view><text>已排除</text><text>¥{{overview.excluded}}</text></view>
-        <view><text>日均支出</text><text>¥{{overview.average}}</text></view>
-        <view><text>笔数</text><text>{{overview.count}}</text></view>
+      <view wx:for="{{filterOptions}}" wx:key="id" role="button"
+        class="filter-chip {{item.selected ? (filterOpen === 'exclude' ? 'filter-active-red' : (filterOpen === 'include' ? 'filter-active-green' : 'filter-active-blue')) : ''}}"
+        hover-class="g-press" aria-pressed="{{item.selected}}" data-id="{{item.id}}" bindtap="toggleFilter">
+        <text>{{filterOpen === 'categories' ? '' : '#'}}{{item.name}}</text>
       </view>
     </view>
-    <view wx:elif="{{error}}" class="md-notice overview-error"><text class="md-notice-copy">{{error}}</text><button size="mini" class="md-button" bindtap="retry">重试</button></view>
-    <view wx:elif="{{loading}}" class="hint">正在加载统计…</view>
 
-    <block wx:if="{{overview}}">
-      <view class="stat-section">
-        <view class="section-heading">每日支出</view>
-        <view class="chart">
-          <button wx:for="{{overview.days}}" wx:key="date" class="chart-day"
-            aria-label="{{item.date + '，' + item.amount + '元'}}" data-kind="day" data-key="{{item.date}}"
-            data-title="{{item.date + ' 支出'}}" bindtap="openDetail">
-            <view class="bar-track"><view class="bar {{item.count ? '' : 'empty-bar'}}" style="height: {{item.height}}%;" /></view>
-            <text class="axis">{{item.label}}</text>
-          </button>
+    <view wx:if="{{error}}" class="g-notice g-notice-warn overview-error">
+      <text class="g-notice-copy">{{error}}</text>
+      <button size="mini" class="g-btn" hover-class="g-press" bindtap="retry">重试</button>
+    </view>
+
+    <view class="summary g-hero g-stagger-1">
+      <image class="g-hero-art" src="/assets/visuals/hero-aurora.jpg" mode="aspectFill" />
+      <view class="g-aurora-orb g-aurora-orb-a" />
+      <view class="g-aurora-orb g-aurora-orb-b" />
+      <view class="g-aurora-orb g-aurora-orb-c" />
+      <view class="g-aurora-sheen" />
+      <view class="g-hero-content">
+        <view class="summary-top">
+          <view class="summary-badge">
+            <text>{{activeLedger.kind === 'shared' ? (activeLedger.name + ' · 组可控支出') : '排除后可控支出'}}</text>
+          </view>
+          <text class="summary-mode-tag">{{loading ? '更新中…' : (mode === 'week' ? '自然周' : '自然月')}}</text>
         </view>
-      </view>
-      <view class="stat-section">
-        <view class="section-heading">分类占比</view>
-        <view wx:if="{{!overview.categories.length}}" class="hint">暂无符合条件的分类支出。</view>
-        <view wx:else class="category-chart">
-          <view class="ring" style="background-image: {{overview.ring}};"><view class="ring-hole" /></view>
-          <view class="category-list">
-            <button wx:for="{{overview.categories}}" wx:key="category_id" class="stat-row linked"
-              data-kind="category" data-key="{{item.category_id}}" data-title="{{item.category_name + ' 明细'}}" bindtap="openDetail">
-              <view class="row-main"><text class="swatch" style="background-color: {{item.color}};" />{{item.category_name}}</view>
-              <text class="row-note">{{item.percent}}%</text><text class="amount">¥{{item.amount}}</text>
-            </button>
+        <view class="summary-net"><text class="summary-yen">¥</text>{{overview.net}}</view>
+        <view class="summary-stats">
+          <view class="stat-cell">
+            <text class="stat-k">原始支出</text>
+            <text class="stat-v">¥{{overview.raw}}</text>
+          </view>
+          <view class="stat-cell">
+            <text class="stat-k">已排除</text>
+            <text class="stat-v">¥{{overview.excluded}}</text>
+          </view>
+          <view class="stat-cell">
+            <text class="stat-k">日均支出</text>
+            <text class="stat-v">¥{{overview.average}}</text>
+          </view>
+          <view class="stat-cell">
+            <text class="stat-k">账单笔数</text>
+            <text class="stat-v">{{overview.count}} 笔</text>
           </view>
         </view>
       </view>
-      <view class="stat-section">
-        <view class="section-heading">标签排行</view>
-        <view wx:if="{{!overview.tags.length}}" class="hint">暂无符合条件的标签支出。</view>
-        <button wx:for="{{overview.tags}}" wx:key="tag_id" class="stat-row linked"
-          data-kind="tag" data-key="{{item.tag_id}}" data-title="{{'#' + item.tag_name + ' 明细'}}" bindtap="openDetail">
-          <view class="row-main">#{{item.tag_name}}</view><text class="row-note">{{item.count}} 笔</text><text class="amount">¥{{item.amount}}</text>
+    </view>
+
+    <view class="stat-card g-stagger-2">
+      <view class="section-heading">
+        <text class="section-title">每日支出</text>
+        <text class="section-sub">点击柱状查看当日明细</text>
+      </view>
+      <view class="chart">
+        <button wx:for="{{overview.days}}" wx:key="date" class="chart-day" hover-class="g-press"
+          aria-label="{{item.date + '，' + item.amount + '元'}}" data-kind="day" data-key="{{item.date}}"
+          data-title="{{item.date + ' 支出'}}" bindtap="openDetail">
+          <view class="bar-track">
+            <view class="bar {{item.count ? '' : 'empty-bar'}}"
+              style="height: {{item.height}}%;" />
+          </view>
+          <text class="axis">{{item.label}}</text>
         </button>
       </view>
-    </block>
-  </block>
+    </view>
+
+    <view wx:if="{{overview.members.length}}" class="stat-card g-stagger-2">
+      <view class="section-heading">
+        <text class="section-title">成员支出分布</text>
+        <text class="section-sub">点击查看该成员明细</text>
+      </view>
+      <view class="category-list">
+        <button wx:for="{{overview.members}}" wx:key="user_id" class="cat-row" hover-class="g-press"
+          data-kind="member" data-key="{{item.user_id}}" data-title="{{item.nickname + ' 支出明细'}}" bindtap="openDetail">
+          <view class="cat-row-top">
+            <view class="cat-name-wrap">
+              <view class="swatch" style="background-color: {{item.color}};" />
+              <text class="cat-name">{{item.nickname}}</text>
+              <text class="cat-pct">{{item.count}} 笔 · {{item.percent}}%</text>
+            </view>
+            <view class="cat-amt-wrap">
+              <text class="amount">¥{{item.amount}}</text>
+              <text class="row-arrow">›</text>
+            </view>
+          </view>
+          <view class="cat-bar-bg">
+            <view class="cat-bar-fill" style="width: {{item.percent}}%; background-color: {{item.color}};" />
+          </view>
+        </button>
+      </view>
+    </view>
+
+    <view class="stat-card g-stagger-3">
+      <view class="section-heading">
+        <text class="section-title">分类占比</text>
+        <text wx:if="{{overview.categories.length}}" class="section-sub">{{overview.categories.length}} 个分类</text>
+      </view>
+      <view wx:if="{{!overview.categories.length && !loading}}" class="inline-empty">
+        <image class="inline-empty-art" src="/assets/visuals/empty-stats.jpg" mode="aspectFit" />
+        <text class="inline-empty-text">暂无符合条件的分类支出</text>
+      </view>
+      <view wx:elif="{{!overview.categories.length && loading}}" class="inline-loading-rows">
+        <view class="g-skeleton sk-inline-row" />
+        <view class="g-skeleton sk-inline-row" />
+      </view>
+      <view wx:else class="category-chart">
+        <view class="ring-wrap">
+          <view class="ring" style="background-image: {{overview.ring}};">
+            <view class="ring-hole">
+              <text class="ring-count">{{overview.categories.length}}</text>
+              <text class="ring-unit">分类</text>
+            </view>
+          </view>
+        </view>
+        <view class="category-list">
+          <button wx:for="{{overview.categories}}" wx:key="category_id" class="cat-row" hover-class="g-press"
+            data-kind="category" data-key="{{item.category_id}}" data-title="{{item.category_name + ' 明细'}}" bindtap="openDetail">
+            <view class="cat-row-top">
+              <view class="cat-name-wrap">
+                <view class="swatch" style="background-color: {{item.color}};" />
+                <text class="cat-name">{{item.category_name}}</text>
+                <text class="cat-pct">{{item.percent}}%</text>
+              </view>
+              <view class="cat-amt-wrap">
+                <text class="amount">¥{{item.amount}}</text>
+                <text class="row-arrow">›</text>
+              </view>
+            </view>
+            <view class="cat-bar-bg">
+              <view class="cat-bar-fill" style="width: {{item.percent}}%; background-color: {{item.color}};" />
+            </view>
+          </button>
+        </view>
+      </view>
+    </view>
+
+    <view class="stat-card g-stagger-3">
+      <view class="section-heading">
+        <text class="section-title">标签排行</text>
+        <text wx:if="{{overview.tags.length}}" class="section-sub">按支出金额排序</text>
+      </view>
+      <view wx:if="{{!overview.tags.length}}" class="hint">{{loading && !hasOverview ? '正在加载标签数据…' : '暂无符合条件的标签支出。'}}</view>
+      <view wx:else class="tag-list">
+        <button wx:for="{{overview.tags}}" wx:key="tag_id" class="tag-row" hover-class="g-press"
+          data-kind="tag" data-key="{{item.tag_id}}" data-title="{{'#' + item.tag_name + ' 明细'}}" bindtap="openDetail">
+          <view class="tag-pill">#{{item.tag_name}}</view>
+          <text class="row-note">{{item.count}} 笔</text>
+          <text class="amount">¥{{item.amount}}</text>
+          <text class="row-arrow">›</text>
+        </button>
+      </view>
+    </view>
+  </view>
+
+  <export-sheet visible="{{exportOpen}}" payload="{{exportPayload}}" bind:close="closeExport" />
 </view>

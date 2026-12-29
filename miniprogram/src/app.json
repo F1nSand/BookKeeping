@@ -2,19 +2,22 @@
   "pages": [
     "pages/today/index",
     "pages/statistics/index",
-    "pages/profile/index"
+    "pages/profile/index",
+    "pages/ledgers/index",
+    "pages/join/index"
   ],
   "lazyCodeLoading": "requiredComponents",
   "window": {
     "navigationBarTitleText": "快速记账助手",
-    "backgroundColor": "#eef2fb",
-    "navigationBarBackgroundColor": "#f4f6fc",
-    "navigationBarTextStyle": "black"
+    "backgroundColor": "#F8FAFD",
+    "navigationBarBackgroundColor": "#F8FAFD",
+    "navigationBarTextStyle": "black",
+    "backgroundTextStyle": "dark"
   },
   "tabBar": {
-    "color": "#49556c",
-    "selectedColor": "#264586",
-    "backgroundColor": "#f4f6fc",
+    "color": "#5F6368",
+    "selectedColor": "#1A73E8",
+    "backgroundColor": "#FFFFFF",
     "borderStyle": "white",
     "list": [
       {

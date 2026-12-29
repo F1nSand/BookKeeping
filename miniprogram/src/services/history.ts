@@ -1,5 +1,7 @@
+import { getLedgerDataVersion, isCacheFresh, readCache, writeCache } from "./cache";
 import { expenseDate } from "./ledger";
-import { authenticated, getSession } from "./session";
+import { getActiveLedger, ledgerPath } from "./ledgers";
+import { authenticated, cachedUser, getSession } from "./session";
 
 interface DayTotal {
   date: string;
@@ -17,6 +19,9 @@ interface DayCell {
   count: number;
   future: boolean;
 }
+
+const CALENDAR_TTL_MS = 60 * 1000;
+const CALENDAR_MAX_MONTHS = 12;
 
 let openRequested = false;
 
@@ -48,6 +53,14 @@ function monthGrid(month: string, today: string, totals: DayTotal[]): DayCell[] 
   return days;
 }
 
+function calendarCacheKey(userId: number, ledgerId: number, month: string): string {
+  return "cal:" + userId + ":" + ledgerId + ":" + month;
+}
+
+function calendarLruGroup(userId: number, ledgerId: number): string {
+  return "cal:" + userId + ":" + ledgerId;
+}
+
 export function emptyCalendar() {
   return {
     month: "", today: "", currentMonth: "", days: [] as DayCell[],
@@ -56,24 +69,117 @@ export function emptyCalendar() {
   };
 }
 
-export async function loadCalendar(month: string, showGrid: (state: ReturnType<typeof emptyCalendar>) => void) {
+export function buildCachedCalendar(ledgerId: number, month: string) {
+  const known = cachedUser();
+  if (!known) return null;
+  const active = getActiveLedger(known.id, known.timezone);
+  const timezone = active.id === ledgerId ? active.timezone : known.timezone;
+  const today = expenseDate(new Date(), timezone);
+  const currentMonth = today.slice(0, 7);
+  const targetMonth = month || currentMonth;
+  const cached = readCache<MonthOverview>(calendarCacheKey(known.id, ledgerId, targetMonth), true);
+  if (cached && cached.value) {
+    return {
+      ...emptyCalendar(),
+      month: targetMonth,
+      today,
+      currentMonth,
+      days: monthGrid(targetMonth, today, cached.value.days),
+      total: (cached.value.month_total_cents / 100).toFixed(2),
+      count: cached.value.days.reduce((sum, day) => sum + day.count, 0),
+      loading: false,
+      error: "",
+    };
+  }
+  return {
+    ...emptyCalendar(),
+    month: targetMonth,
+    today,
+    currentMonth,
+    days: monthGrid(targetMonth, today, []),
+    total: "0.00",
+    count: 0,
+    loading: true,
+    error: "",
+  };
+}
+
+export async function loadCalendar(
+  ledgerId: number,
+  month: string,
+  showGrid: (state: ReturnType<typeof emptyCalendar>) => void,
+  force = false,
+) {
   const { user } = await getSession();
-  const today = expenseDate(new Date(), user.timezone);
+  const active = getActiveLedger(user.id, user.timezone);
+  const timezone = active.id === ledgerId ? active.timezone : user.timezone;
+  const today = expenseDate(new Date(), timezone);
   const currentMonth = today.slice(0, 7);
   month = month || currentMonth;
-  const state = {
-    ...emptyCalendar(), month, today, currentMonth, days: monthGrid(month, today, []),
-  };
-  showGrid(state);
+
+  const cacheKey = calendarCacheKey(user.id, ledgerId, month);
+  const version = getLedgerDataVersion(user.id, ledgerId);
+  const cached = readCache<MonthOverview>(cacheKey, true);
+
+  let fallbackState: ReturnType<typeof emptyCalendar>;
+  if (cached && cached.value) {
+    fallbackState = {
+      ...emptyCalendar(),
+      month,
+      today,
+      currentMonth,
+      days: monthGrid(month, today, cached.value.days),
+      total: (cached.value.month_total_cents / 100).toFixed(2),
+      count: cached.value.days.reduce((sum, day) => sum + day.count, 0),
+      loading: false,
+      error: "",
+    };
+    showGrid(fallbackState);
+    if (!force && isCacheFresh(cached, CALENDAR_TTL_MS, version)) {
+      return fallbackState;
+    }
+  } else {
+    fallbackState = {
+      ...emptyCalendar(),
+      month,
+      today,
+      currentMonth,
+      days: monthGrid(month, today, []),
+      total: "0.00",
+      count: 0,
+      loading: true,
+      error: "",
+    };
+    showGrid(fallbackState);
+  }
+
   const [year, number] = month.split("-").map(Number);
   try {
-    const result = await authenticated<MonthOverview>(user.id, "/calendar/month?year=" + year + "&month=" + number);
+    const result = await authenticated<MonthOverview>(
+      user.id, ledgerPath(ledgerId, "/calendar/month?year=" + year + "&month=" + number),
+    );
+    writeCache(cacheKey, result, {
+      persist: true,
+      version: getLedgerDataVersion(user.id, ledgerId),
+      lruGroup: calendarLruGroup(user.id, ledgerId),
+      maxEntries: CALENDAR_MAX_MONTHS,
+    });
     return {
-      ...state, days: monthGrid(month, today, result.days),
+      ...emptyCalendar(),
+      month,
+      today,
+      currentMonth,
+      days: monthGrid(month, today, result.days),
       total: (result.month_total_cents / 100).toFixed(2),
-      count: result.days.reduce((sum, day) => sum + day.count, 0), loading: false,
+      count: result.days.reduce((sum, day) => sum + day.count, 0),
+      loading: false,
+      error: "",
     };
   } catch (error) {
-    return { ...state, loading: false, error: error instanceof Error ? error.message : "日历加载失败" };
+    return {
+      ...fallbackState,
+      loading: false,
+      error: error instanceof Error ? error.message : "日历加载失败",
+    };
   }
 }

@@ -1,0 +1,84 @@
+<view wx:if="{{visible}}" class="es-overlay {{closing ? 'es-closing' : ''}}">
+  <view class="es-backdrop" catchtouchmove="noop" bindtap="close" />
+  <view class="es-sheet" catchtouchmove="noop">
+    <view class="es-grip" />
+    <view class="es-head">
+      <view>
+        <text class="es-title">导出账单总结</text>
+        <text class="es-sub">{{payload.ledgerName}} · {{payload.start}} 至 {{payload.end}}</text>
+      </view>
+      <button size="mini" class="g-btn g-btn-tonal" hover-class="g-press" disabled="{{exporting}}" bindtap="close">关闭</button>
+    </view>
+
+    <view class="es-label">导出格式</view>
+    <view class="es-segments {{format === 'image' ? 'es-seg-right' : ''}}">
+      <view class="es-seg-thumb" />
+      <button class="{{format === 'pdf' ? 'es-seg-active' : ''}}" data-format="pdf" bindtap="setFormat">PDF 文档（默认）</button>
+      <button class="{{format === 'image' ? 'es-seg-active' : ''}}" data-format="image" bindtap="setFormat">高清图片</button>
+    </view>
+
+    <view class="es-label">选择 Google 风模板</view>
+    <view class="es-templates">
+      <button class="es-tpl {{template === 'luminous' ? 'es-tpl-active' : ''}}" hover-class="g-press" data-id="luminous" bindtap="setTemplate">
+        <view class="tpl-thumb thumb-luminous">
+          <view class="th-hero-blue" />
+          <view class="th-bars">
+            <view class="th-bar b1" /><view class="th-bar b2" /><view class="th-bar b3" />
+          </view>
+        </view>
+        <text class="tpl-name">清爽卡片</text>
+        <text class="tpl-desc">极光总览 + 趋势</text>
+      </button>
+
+      <button class="es-tpl {{template === 'editorial' ? 'es-tpl-active' : ''}}" hover-class="g-press" data-id="editorial" bindtap="setTemplate">
+        <view class="tpl-thumb thumb-editorial">
+          <view class="th-four" />
+          <view class="th-line dark" />
+          <view class="th-line" />
+          <view class="th-line short" />
+        </view>
+        <text class="tpl-name">极简报表</text>
+        <text class="tpl-desc">纸感排版 · 宜打印</text>
+      </button>
+
+      <button class="es-tpl {{template === 'poster' ? 'es-tpl-active' : ''}}" hover-class="g-press" data-id="poster" bindtap="setTemplate">
+        <view class="tpl-thumb thumb-poster">
+          <view class="th-pill" />
+          <view class="th-ring" />
+          <view class="th-dots">
+            <view class="td tb" /><view class="td tg" /><view class="td ty" />
+          </view>
+        </view>
+        <text class="tpl-name">极光长图</text>
+        <text class="tpl-desc">居中卡片 · 宜分享</text>
+      </button>
+    </view>
+
+    <view class="es-option-row" bindtap="toggleIncludeItems">
+      <view>
+        <text class="es-opt-title">附带主要账单明细（最多 15 笔）</text>
+        <text class="es-opt-sub">自动拉取当前筛选条件下的账单摘要</text>
+      </view>
+      <view class="es-switch {{includeItems ? 'es-switch-on' : ''}}">
+        <view class="es-switch-knob" />
+      </view>
+    </view>
+
+    <view wx:if="{{exportedImagePath}}" class="es-result g-panel">
+      <text class="es-result-title">高清图片已生成</text>
+      <view class="es-result-actions">
+        <button size="mini" class="g-btn g-btn-tonal es-res-btn" hover-class="g-press" bindtap="previewImage">预览 / 转发</button>
+        <button size="mini" class="g-btn g-btn-primary es-res-btn" hover-class="g-press" bindtap="saveImageToAlbum">保存到相册</button>
+      </view>
+    </view>
+
+    <text wx:if="{{error}}" class="g-field-error">{{error}}</text>
+
+    <button class="g-btn g-btn-primary es-submit" hover-class="g-press" loading="{{exporting}}" disabled="{{exporting}}" bindtap="startExport">
+      {{exporting ? '正在渲染导出…' : (format === 'pdf' ? '一键生成并打开 PDF' : '一键生成高清图片')}}
+    </button>
+  </view>
+
+  <canvas type="2d" id="exportCanvas" class="es-offscreen-canvas"
+    style="width: {{canvasWidth}}px; height: {{canvasHeight}}px;" />
+</view>

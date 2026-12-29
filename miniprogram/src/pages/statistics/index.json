@@ -1,1 +1,8 @@
-{"navigationBarTitleText":"统计"}
+{
+  "navigationBarTitleText": "统计",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "ledger-switcher": "/components/ledger-switcher/index",
+    "export-sheet": "/components/export-sheet/index"
+  }
+}

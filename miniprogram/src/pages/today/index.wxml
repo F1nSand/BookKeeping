@@ -1,150 +1,304 @@
-<view wx:if="{{calendarVisible}}" class="md-screen">
+<view class="g-ambient-wash" />
+<view wx:if="{{calendarVisible}}" class="g-view-push">
   <include src="./calendar.wxml" />
 </view>
-<view wx:else class="ledger md-screen">
+<view class="ledger" hidden="{{calendarVisible}}">
   <view class="date-navigation">
-    <button wx:if="{{historyDate}}" size="mini" class="md-button back-today" hover-class="md-press" bindtap="returnToday">回到今天</button>
-    <button size="mini" class="calendar-link" hover-class="md-press" bindtap="openCalendar">历史日历 ›</button>
-  </view>
-  <view class="daily-total {{date ? '' : 'daily-unavailable'}}">
-    <view class="daily-caption"><text>{{historyDate ? '当日支出' : '今日支出'}}</text><text>{{date}}</text></view>
-    <view wx:if="{{date}}" class="daily-amount"><text class="currency">¥</text>{{total}}</view>
-    <text class="daily-count">{{date ? entries.length + ' 笔' : (loading ? '正在载入账单…' : '暂时无法获取支出合计')}}</text>
+    <ledger-switcher user-id="{{user ? user.id : 0}}" ledgers="{{ledgers}}" active="{{activeLedger}}" bind:change="switchLedger" />
+    <view class="nav-right">
+      <view wx:if="{{historyDate}}" class="nav-pill back-today" role="button" hover-class="g-press" bindtap="returnToday">
+        <text>回今天</text>
+      </view>
+      <view class="calendar-pill" role="button" hover-class="g-press" bindtap="openCalendar">
+        <view class="cal-icon">
+          <view class="cal-icon-top" />
+          <view class="cal-icon-dot" />
+        </view>
+        <text>日历</text>
+        <text class="pill-chevron">›</text>
+      </view>
+    </view>
   </view>
 
-  <view wx:if="{{syncError || pendingCount}}" class="md-notice sync-notice">
-    <view class="md-notice-copy">
-      <text class="md-notice-title">{{pendingCount ? pendingCount + ' 笔待同步' : '账单未同步'}}</text>
+  <view class="daily-total g-stagger-1 {{historyDate ? 'g-hero g-hero-warm' : 'g-hero'}}">
+    <image class="g-hero-art" src="{{historyDate ? '/assets/visuals/hero-aurora-history.jpg' : '/assets/visuals/hero-aurora.jpg'}}" mode="aspectFill" />
+    <view class="g-aurora-orb g-aurora-orb-a" />
+    <view class="g-aurora-orb g-aurora-orb-b" />
+    <view class="g-aurora-orb g-aurora-orb-c" />
+    <view class="g-aurora-sheen" />
+    <view class="g-hero-content">
+      <view class="daily-caption">
+        <view class="caption-badge">
+          <view class="live-dot {{historyDate ? 'live-dot-warm' : ''}}" />
+          <text>{{activeLedger.kind === 'shared' ? (activeLedger.name + (historyDate ? ' · 补记' : ' · 今日')) : (historyDate ? '当日补记支出' : '今日支出')}}</text>
+        </view>
+        <text class="date-tag">{{date}}</text>
+      </view>
+      <view class="daily-amount {{amountPulse ? 'amount-pulse' : ''}}">
+        <text class="currency">¥</text>{{total}}
+      </view>
+      <view class="daily-footer">
+        <view class="daily-count-pill">
+          <text>{{entries.length}} 笔记录{{loading && !hasSynced ? ' · 同步中' : ''}}</text>
+        </view>
+        <view wx:if="{{activeLedger.kind === 'shared'}}" class="daily-count-pill">
+          <text>{{activeLedger.member_count}} 人共享</text>
+        </view>
+        <view wx:if="{{pendingCount}}" class="pending-pill">
+          <text>{{pendingCount}} 笔待同步</text>
+        </view>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{syncError || pendingCount}}" class="g-notice {{syncError ? 'g-notice-warn' : ''}} sync-notice">
+    <view class="g-notice-copy">
+      <text class="g-notice-title">{{pendingCount ? pendingCount + ' 笔账单等待同步' : '账单同步遇到问题'}}</text>
       <text wx:if="{{syncError}}">{{syncError}}</text>
     </view>
-    <button wx:if="{{!loading}}" size="mini" class="md-button" hover-class="md-press" bindtap="refresh">重试</button>
+    <button wx:if="{{!loading}}" size="mini" class="g-btn" hover-class="g-press" bindtap="forceRefresh">重试</button>
   </view>
 
-  <view wx:if="{{categories.length}}" class="capture">
-    <view class="capture-title">{{historyDate ? '补记一笔' : '记一笔'}}</view>
-    <view class="amount-field">
+  <view wx:if="{{revokedDrafts.length}}" class="revoked-section g-panel">
+    <view class="revoked-head">
+      <text class="revoked-title">退组保留草稿（{{revokedDrafts.length}}）</text>
+      <text class="revoked-sub">原共享账本同步被拒，未丢失数据</text>
+    </view>
+    <view wx:for="{{revokedDrafts}}" wx:key="id" class="revoked-card">
+      <view class="revoked-copy">
+        <view class="revoked-top">
+          <text class="revoked-amt">¥{{item.amount}}</text>
+          <text class="revoked-ledger">原属：{{item.ledgerName}}</text>
+        </view>
+        <text class="revoked-meta">{{item.date}} · {{item.categoryName}}<text wx:if="{{item.note}}"> · {{item.note}}</text></text>
+        <text class="revoked-err">{{item.error}}</text>
+      </view>
+      <view class="revoked-ops">
+        <button size="mini" class="g-btn g-btn-primary rev-btn" hover-class="g-press" data-id="{{item.id}}" bindtap="transferRevokedToPersonal">转存个人账本</button>
+        <button size="mini" class="g-btn g-btn-tonal rev-btn" hover-class="g-press" data-id="{{item.id}}" bindtap="discardRevokedDraft">丢弃</button>
+      </view>
+    </view>
+  </view>
+
+  <view class="capture g-stagger-2">
+    <view class="g-four-bar capture-bar" />
+    <view class="capture-head">
+      <text class="capture-title">{{historyDate ? '补记一笔' : '快速记一笔'}}</text>
+      <text class="capture-sub">{{historyDate ? date : '自动记录当前时间'}}</text>
+    </view>
+
+    <view class="amount-field {{amountFocused ? 'amount-focused' : ''}} {{amount ? 'amount-filled' : ''}}">
       <text class="amount-prefix">¥</text>
       <input class="amount-input" type="digit" value="{{amount}}" maxlength="9"
-        placeholder="0.00" aria-label="支出金额" bindinput="setAmount" confirm-type="done" />
+        placeholder="0.00" placeholder-class="amount-placeholder" aria-label="支出金额"
+        bindfocus="focusAmount" bindblur="blurAmount" bindinput="setAmount" confirm-type="done" />
     </view>
+
     <text class="field-label">支出分类</text>
-    <view class="categories">
-      <button wx:for="{{categories}}" wx:key="id" size="mini"
-        class="category {{item.id === selectedCategory ? 'category-selected' : ''}}" hover-class="md-press"
-        aria-pressed="{{item.id === selectedCategory}}" data-id="{{item.id}}" bindtap="chooseCategory">{{item.name}}</button>
-    </view>
-    <view wx:if="{{user}}">
-      <text class="field-label">最近标签</text>
-      <view class="categories">
-        <button wx:for="{{tags}}" wx:key="id" size="mini"
-          class="category {{item.selected ? 'category-selected' : ''}}" hover-class="md-press"
-          aria-pressed="{{item.selected}}" data-id="{{item.id}}" bindtap="chooseTag">#{{item.name}}</button>
-        <button size="mini" class="category new-tag" bindtap="toggleNewTag" disabled="{{newTagSaving}}">
-          {{newTagOpen ? '取消' : '+ 新标签'}}
-        </button>
+    <view wx:if="{{categories.length}}" class="categories">
+      <view wx:for="{{categories}}" wx:key="id" role="button"
+        class="category {{item.id === selectedCategory ? 'category-selected' : ''}}" hover-class="g-press"
+        aria-pressed="{{item.id === selectedCategory}}" data-id="{{item.id}}" bindtap="chooseCategory">
+        <view wx:if="{{item.id === selectedCategory}}" class="chip-dot" />
+        <text>{{item.name}}</text>
       </view>
-      <view wx:if="{{newTagOpen}}" class="new-tag-form md-panel">
-        <input value="{{newTagName}}" maxlength="12" placeholder="输入标签名称" aria-label="新标签名称"
+    </view>
+    <view wx:elif="{{loading}}" class="sk-chips">
+      <view class="g-skeleton sk-chip" />
+      <view class="g-skeleton sk-chip" />
+      <view class="g-skeleton sk-chip" />
+      <view class="g-skeleton sk-chip" />
+    </view>
+    <text wx:else class="capture-hint">支出分类同步完成后即可选择分类。</text>
+
+    <view class="tag-block">
+      <text class="field-label">标签</text>
+      <view class="categories">
+        <view wx:for="{{tags}}" wx:key="id" role="button"
+          class="category tag-chip {{item.selected ? 'tag-selected' : ''}}" hover-class="g-press"
+          aria-pressed="{{item.selected}}" data-id="{{item.id}}" bindtap="chooseTag">
+          <text>#{{item.name}}</text>
+        </view>
+        <view wx:if="{{user}}" role="button" class="category new-tag {{newTagSaving ? 'chip-disabled' : ''}}"
+          hover-class="g-press" bindtap="toggleNewTag">
+          <text>{{newTagOpen ? '收起' : '+ 新标签'}}</text>
+        </view>
+      </view>
+      <view wx:if="{{newTagOpen}}" class="new-tag-form g-panel">
+        <input value="{{newTagName}}" maxlength="12" placeholder="输入新标签名称（最多12字）" aria-label="新标签名称"
           bindinput="setNewTagName" bindconfirm="addQuickTag" disabled="{{newTagSaving}}" confirm-type="done" />
-        <button size="mini" class="category category-selected" bindtap="addQuickTag"
+        <button size="mini" class="g-btn g-btn-primary tag-submit" hover-class="g-press" bindtap="addQuickTag"
           loading="{{newTagSaving}}" disabled="{{newTagSaving}}">添加</button>
       </view>
-      <text wx:if="{{newTagError}}" class="md-field-error field-error">{{newTagError}}</text>
+      <text wx:if="{{newTagError}}" class="g-field-error field-error">{{newTagError}}</text>
     </view>
-    <input class="note-input" value="{{note}}" maxlength="100" placeholder="添加备注（选填）"
-      aria-label="备注" bindinput="setNote" />
+
+    <view class="note-wrap">
+      <input class="note-input" value="{{note}}" maxlength="100" placeholder="添加备注，例如：拿铁 / 地铁通勤（选填）"
+        placeholder-class="note-placeholder" aria-label="备注" bindinput="setNote" />
+    </view>
+
     <picker wx:if="{{historyDate}}" mode="time" value="{{time}}" disabled="{{!user}}" bindchange="setHistoryTime">
-      <view class="editor-time history-time"><text>发生时间</text><text>{{time}}</text></view>
+      <view class="editor-time history-time" hover-class="g-press">
+        <text class="time-label">发生时间</text>
+        <view class="time-value-pill"><text>{{time}}</text><text class="pill-chevron">›</text></view>
+      </view>
     </picker>
-    <text wx:if="{{error}}" class="md-field-error field-error">{{error}}</text>
-    <button class="md-button md-primary record" hover-class="md-press" disabled="{{!selectedCategory || newTagSaving}}" bindtap="addExpense">{{historyDate ? '补记到这一天' : '记入今日账单'}}</button>
-  </view>
-  <view wx:else class="capture capture-unavailable">
-    <view class="capture-title">{{historyDate ? '补记一笔' : '记一笔'}}</view>
-    <text class="capture-hint">{{loading ? '正在获取支出分类…' : '支出分类同步后即可记账。'}}</text>
+
+    <text wx:if="{{draftNotice}}" class="draft-notice">{{draftNotice}}</text>
+    <text wx:if="{{error}}" class="g-field-error field-error">{{error}}</text>
+    <button class="g-btn g-btn-primary record" hover-class="g-press" disabled="{{!selectedCategory || newTagSaving}}" bindtap="addExpense">
+      {{historyDate ? ('补记到「' + activeLedger.name + '」· ' + date) : ('记入「' + activeLedger.name + '」')}}
+    </button>
   </view>
 
-  <view wx:if="{{date || entries.length}}" class="entries">
-    <view class="entries-title">{{historyDate ? '当日账单' : '今日账单'}}</view>
-    <view wx:if="{{mutationError}}" class="md-notice sync-notice">{{mutationError}}</view>
-    <view wx:if="{{!entries.length}}" class="empty">{{loading ? '正在载入账单…' : (syncError ? '暂无可显示的账单' : '这一天还没有支出记录。')}}</view>
+  <view class="entries g-stagger-3">
+    <view class="entries-header">
+      <text class="entries-title">{{historyDate ? '当日账单' : '今日账单'}}</text>
+      <text wx:if="{{entries.length}}" class="entries-hint">左滑可删除 · 点击编辑</text>
+    </view>
+    <view wx:if="{{mutationError}}" class="g-notice g-notice-danger sync-notice">{{mutationError}}</view>
+
+    <view wx:if="{{!entries.length && loading && !hasSynced}}" class="skeleton-list">
+      <view class="g-skeleton sk-row" />
+      <view class="g-skeleton sk-row" />
+    </view>
+    <view wx:elif="{{!entries.length}}" class="g-empty-card">
+      <image class="g-empty-art" src="/assets/visuals/empty-ledger.jpg" mode="aspectFit" />
+      <text class="g-empty-title">{{syncError ? '暂无可显示的账单' : '这一天还没有支出记录'}}</text>
+      <text class="g-empty-desc">{{syncError ? '请检查网络后下拉刷新或点击重试' : '在上方输入金额，轻松记下第一笔支出'}}</text>
+    </view>
+
     <view wx:for="{{entries}}" wx:key="id" class="swipe-row">
-      <button wx:if="{{swipeId === item.id && swipeOffset < 0}}" class="swipe-delete"
+      <button wx:if="{{item.canDelete && swipeId === item.id && swipeOffset < 0}}" class="swipe-delete"
         data-id="{{item.id}}" aria-label="删除这笔账单" catchtap="deleteSwiped">删除</button>
       <view class="entry swipe-front {{swipeId === item.id && swipeDragging ? 'tracking' : ''}}"
         style="transform: translateX({{swipeId === item.id ? swipeOffset : 0}}px);"
-        data-id="{{item.id}}" bindtouchstart="rowTouchStart" bindtouchmove="rowTouchMove"
+        data-id="{{item.id}}" data-deletable="{{item.canDelete ? 1 : 0}}"
+        bindtouchstart="rowTouchStart" bindtouchmove="rowTouchMove"
         bindtouchend="rowTouchEnd" bindtouchcancel="cancelRowTouch">
-        <view class="entry-body" data-id="{{item.id}}" bindtap="openEditor">
-          <view class="entry-category">{{item.category}}</view>
-          <view class="entry-detail">{{item.time}}<text wx:if="{{item.note}}"> · {{item.note}}</text></view>
-          <view wx:if="{{item.tagText || item.state}}" class="entry-detail">{{item.tagText}} <text>{{item.state}}</text></view>
+        <view class="entry-avatar tone-{{index % 4}}" data-id="{{item.id}}" bindtap="openEditor">
+          <text>{{item.avatar}}</text>
         </view>
-        <view class="entry-amount">¥{{item.amount}}</view>
-        <button wx:if="{{!item.state}}" size="mini" class="md-button md-text" hover-class="md-press"
-          disabled="{{editor || undoVisible}}" data-id="{{item.id}}" bindtap="openEditor">编辑</button>
+        <view class="entry-body" data-id="{{item.id}}" bindtap="openEditor">
+          <view class="entry-top">
+            <text class="entry-category">{{item.category}}</text>
+            <text wx:if="{{item.creatorName}}" class="creator-badge">{{item.creatorName}}</text>
+            <text wx:if="{{item.state}}" class="state-badge">{{item.state}}</text>
+          </view>
+          <view class="entry-detail">
+            <text class="entry-time">{{item.time}}</text>
+            <text wx:if="{{item.note}}" class="entry-note"> · {{item.note}}</text>
+          </view>
+          <view wx:if="{{item.tagText}}" class="entry-tags">{{item.tagText}}</view>
+        </view>
+        <view class="entry-right" data-id="{{item.id}}" bindtap="openEditor">
+          <view class="entry-amount"><text class="entry-yen">¥</text>{{item.amount}}</view>
+          <button wx:if="{{!item.state}}" size="mini" class="entry-edit-btn" hover-class="g-press"
+            disabled="{{editor || undoVisible}}" data-id="{{item.id}}" catchtap="openEditor">编辑</button>
+        </view>
       </view>
     </view>
   </view>
+
   <view wx:if="{{failed.length}}" class="entries">
-    <view class="entries-title">待修正账单</view>
-    <view wx:for="{{failed}}" wx:key="id" class="entry">
+    <view class="entries-header">
+      <text class="entries-title">待修正账单</text>
+      <text class="failed-badge">{{failed.length}}</text>
+    </view>
+    <view wx:for="{{failed}}" wx:key="id" class="failed-card">
       <view class="entry-body">
         <view class="entry-category">¥{{item.amount}} · {{item.date}}</view>
         <view class="entry-detail">{{item.error}}</view>
       </view>
-      <button size="mini" class="md-button" data-id="{{item.id}}" bindtap="restoreDraft">恢复草稿</button>
+      <button size="mini" class="g-btn" hover-class="g-press" data-id="{{item.id}}" bindtap="restoreDraft">恢复草稿</button>
     </view>
   </view>
+</view>
 
-  <view wx:if="{{editor}}" class="editor-overlay {{editorClosing ? 'closing' : ''}}">
-    <scroll-view scroll-y class="editor-sheet {{drawerDragging ? 'tracking' : ''}}"
-      style="--drawer-offset: {{drawerOffset}}px; transform: translateY({{drawerOffset}}px);">
-      <view class="sheet-grip-zone" catchtouchstart="drawerTouchStart" catchtouchmove="drawerTouchMove"
-        catchtouchend="drawerTouchEnd" catchtouchcancel="cancelDrawerTouch">
-        <view class="sheet-grip" />
-      </view>
-      <view class="editor-heading">
+<view wx:if="{{editor}}" class="editor-overlay {{editorClosing ? 'closing' : ''}}">
+  <view class="editor-backdrop" catchtouchmove="noop" bindtap="closeEditor" />
+  <scroll-view scroll-y class="editor-sheet {{drawerDragging ? 'tracking' : ''}}"
+    style="--drawer-offset: {{drawerOffset}}px; transform: translateY({{drawerOffset}}px);">
+    <view class="sheet-grip-zone" catchtouchstart="drawerTouchStart" catchtouchmove="drawerTouchMove"
+      catchtouchend="drawerTouchEnd" catchtouchcancel="cancelDrawerTouch">
+      <view class="sheet-grip" />
+    </view>
+    <view class="editor-heading">
+      <view>
         <text class="capture-title">编辑账单</text>
-        <button size="mini" class="md-button" disabled="{{editor.saving}}" bindtap="closeEditor">完成</button>
+        <text wx:if="{{editor.creatorName}}" class="editor-creator">记账人：{{editor.creatorName}}</text>
+        <text wx:if="{{editor.status}}" class="editor-status">{{editor.status}}</text>
       </view>
-      <view class="amount-field">
-        <text class="amount-prefix">¥</text>
-        <input class="amount-input" type="digit" value="{{editor.amount}}" maxlength="9" aria-label="修改金额"
-          disabled="{{editor.saving}}" bindinput="setEditorAmount" bindblur="scheduleSave" />
+      <button size="mini" class="g-btn g-btn-primary editor-done" hover-class="g-press" disabled="{{editor.saving}}" bindtap="closeEditor">
+        {{editor.conflict ? '基于最新版保存' : '完成'}}
+      </button>
+    </view>
+
+    <view wx:if="{{editor.conflict}}" class="conflict-box g-panel">
+      <text class="conflict-title">检测到版本冲突（你的输入已保留）</text>
+      <text class="conflict-msg">{{editor.conflict.message}}</text>
+      <text wx:if="{{editor.conflict.remoteSummary}}" class="conflict-remote">最新远端：{{editor.conflict.remoteSummary}}</text>
+      <view class="conflict-actions">
+        <button size="mini" class="g-btn g-btn-primary" hover-class="g-press" disabled="{{editor.saving}}" bindtap="refreshConflictKeepDraft">
+          刷新最新并保留输入
+        </button>
+        <button size="mini" class="g-btn g-btn-tonal" hover-class="g-press" disabled="{{editor.saving}}" bindtap="discardEditor">
+          放弃修改
+        </button>
       </view>
-      <text class="field-label">支出分类</text>
+    </view>
+
+    <view class="amount-field amount-filled">
+      <text class="amount-prefix">¥</text>
+      <input class="amount-input" type="digit" value="{{editor.amount}}" maxlength="9" aria-label="修改金额"
+        disabled="{{editor.saving}}" bindinput="setEditorAmount" bindblur="scheduleSave" />
+    </view>
+    <text class="field-label">支出分类</text>
+    <view class="categories">
+      <view wx:for="{{editor.categories}}" wx:key="id" role="button"
+        class="category {{item.id === editor.categoryId ? 'category-selected' : ''}} {{editor.saving ? 'chip-disabled' : ''}}"
+        hover-class="g-press" aria-pressed="{{item.id === editor.categoryId}}" data-id="{{item.id}}" bindtap="setEditorCategory">
+        <view wx:if="{{item.id === editor.categoryId}}" class="chip-dot" />
+        <text>{{item.name}}</text>
+      </view>
+    </view>
+    <view wx:if="{{editor.tags.length}}" class="tag-block">
+      <text class="field-label">标签</text>
       <view class="categories">
-        <button wx:for="{{editor.categories}}" wx:key="id" size="mini" disabled="{{editor.saving}}"
-          class="category {{item.id === editor.categoryId ? 'category-selected' : ''}}"
-          aria-pressed="{{item.id === editor.categoryId}}" data-id="{{item.id}}" bindtap="setEditorCategory">{{item.name}}</button>
-      </view>
-      <view wx:if="{{editor.tags.length}}">
-        <text class="field-label">标签</text>
-        <view class="categories">
-          <button wx:for="{{editor.tags}}" wx:key="id" size="mini" disabled="{{editor.saving}}"
-            class="category {{item.selected ? 'category-selected' : ''}}"
-            aria-pressed="{{item.selected}}" data-id="{{item.id}}" bindtap="toggleEditorTag">#{{item.name}}</button>
+        <view wx:for="{{editor.tags}}" wx:key="id" role="button"
+          class="category tag-chip {{item.selected ? 'tag-selected' : ''}} {{editor.saving ? 'chip-disabled' : ''}}"
+          hover-class="g-press" aria-pressed="{{item.selected}}" data-id="{{item.id}}" bindtap="toggleEditorTag">
+          <text>#{{item.name}}</text>
         </view>
       </view>
-      <picker mode="time" value="{{editor.time}}" disabled="{{editor.saving}}" bindchange="setEditorTime">
-        <view class="editor-time"><text>发生时间</text><text>{{editor.time}}</text></view>
-      </picker>
+    </view>
+    <picker mode="time" value="{{editor.time}}" disabled="{{editor.saving}}" bindchange="setEditorTime">
+      <view class="editor-time" hover-class="g-press">
+        <text class="time-label">发生时间</text>
+        <view class="time-value-pill"><text>{{editor.time}}</text><text class="pill-chevron">›</text></view>
+      </view>
+    </picker>
+    <view class="note-wrap">
       <input class="note-input" value="{{editor.note}}" maxlength="100" placeholder="添加备注（选填）"
-        aria-label="修改备注" bindinput="setEditorNote" bindblur="scheduleSave" disabled="{{editor.saving}}" />
-      <text wx:if="{{editor.status}}" class="editor-status">{{editor.status}}</text>
-      <view wx:if="{{editor.error}}">
-        <text class="md-field-error field-error">{{editor.error}}</text>
-        <view class="editor-actions">
-          <button size="mini" class="md-button" bindtap="retryEditor">重试保存</button>
-          <button size="mini" class="md-button" bindtap="discardEditor">放弃修改</button>
-        </view>
+        placeholder-class="note-placeholder" aria-label="修改备注" bindinput="setEditorNote" bindblur="scheduleSave" disabled="{{editor.saving}}" />
+    </view>
+    <view wx:if="{{editor.error && !editor.conflict}}" class="editor-error-box">
+      <text class="g-field-error field-error">{{editor.error}}</text>
+      <view class="editor-actions">
+        <button size="mini" class="g-btn" hover-class="g-press" bindtap="retryEditor">重试保存</button>
+        <button size="mini" class="g-btn g-btn-tonal" hover-class="g-press" bindtap="discardEditor">放弃修改</button>
       </view>
-      <button class="md-button md-danger delete-entry" size="mini" disabled="{{editor.saving}}" bindtap="startDelete">删除这笔账单</button>
-    </scroll-view>
+    </view>
+    <button wx:if="{{editor.canDelete}}" class="g-btn g-btn-danger delete-entry" hover-class="g-press" disabled="{{editor.saving}}" bindtap="startDelete">删除这笔账单</button>
+    <text wx:else class="readonly-delete-hint">仅创建者或账本管理员可删除此账单</text>
+  </scroll-view>
+</view>
+
+<view wx:if="{{undoVisible}}" class="undo-notice">
+  <view class="undo-row">
+    <text class="undo-label">已删除这笔账单</text>
+    <button class="g-btn undo-action" size="mini" hover-class="g-press" bindtap="undoDelete">撤销</button>
   </view>
-  <view wx:if="{{undoVisible}}" class="undo-notice">
-    <text>已删除</text>
-    <button class="md-button undo-action" size="mini" bindtap="undoDelete">撤销</button>
-  </view>
+  <view class="undo-progress" />
 </view>

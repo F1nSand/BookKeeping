@@ -1,5 +1,5 @@
 {
-  1touristappid2,
+  "appid": "wxa6a788e8a1dba89c",
   "projectname": "quick-bookkeeping",
   "compileType": "miniprogram",
   "miniprogramRoot": "src/",
@@ -33,5 +33,6 @@
     "ignore": [],
     "include": []
   },
-  "editorSetting": {}
+  "editorSetting": {},
+  "isGameTourist": false
 }
